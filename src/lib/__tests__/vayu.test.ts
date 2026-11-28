@@ -793,6 +793,56 @@ describe('Instant GPS Area Resolution & Health Warning Thresholds', () => {
     expect(high.smogDensity).toBeGreaterThan(0.8);
     expect(high.windDensity).toBe(0);
   });
+
+  it('matches all 6 official CPCB NAQI bands (0–50 through 401–500) and health-impact descriptions', async () => {
+    const { getCpcbBandByIndex } = await import('../cpcb');
+
+    const bGood = getCpcbBandByIndex(35);
+    expect(bGood.aqiRange).toBe('0–50');
+    expect(bGood.labelEn).toBe('Good');
+    expect(bGood.healthImpactEn).toBe('Minimal impact.');
+
+    const bSat = getCpcbBandByIndex(75);
+    expect(bSat.aqiRange).toBe('51–100');
+    expect(bSat.labelEn).toBe('Satisfactory');
+    expect(bSat.healthImpactEn).toContain('Minor breathing discomfort');
+
+    const bMod = getCpcbBandByIndex(150);
+    expect(bMod.aqiRange).toBe('101–200');
+    expect(bMod.labelEn).toBe('Moderately Polluted');
+    expect(bMod.healthImpactEn).toContain('lung/heart disease, children, and older adults');
+
+    const bPoor = getCpcbBandByIndex(250);
+    expect(bPoor.aqiRange).toBe('201–300');
+    expect(bPoor.labelEn).toBe('Poor');
+    expect(bPoor.healthImpactEn).toContain('heart disease patients');
+
+    const bVeryPoor = getCpcbBandByIndex(350);
+    expect(bVeryPoor.aqiRange).toBe('301–400');
+    expect(bVeryPoor.labelEn).toBe('Very Poor');
+    expect(bVeryPoor.healthImpactEn).toContain('Respiratory illness on prolonged exposure');
+
+    const bSevere = getCpcbBandByIndex(450);
+    expect(bSevere.aqiRange).toBe('401–500');
+    expect(bSevere.labelEn).toBe('Severe');
+    expect(bSevere.healthImpactEn).toContain('even in healthy people');
+
+    const sensitiveWarn = evaluateHealthWarning(
+      buildTestSnapshot('Pune', 35, 65, 82),
+      SAMPLE_PERSONAS[0].profile,
+      'en'
+    );
+    expect(sensitiveWarn?.severity).toBe('sensitive');
+    expect(sensitiveWarn?.summary).toContain('Minor breathing discomfort to sensitive people');
+
+    const severeWarn = evaluateHealthWarning(
+      buildTestSnapshot('Delhi', 275, 460, 325),
+      SAMPLE_PERSONAS[1].profile,
+      'en'
+    );
+    expect(severeWarn?.severity).toBe('critical');
+    expect(severeWarn?.summary).toContain('even in healthy people');
+  });
 });
 
 

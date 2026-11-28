@@ -111,6 +111,9 @@ export interface CpcbEvaluation {
   categoryKey: CpcbCategoryKey;
   labelEn: string;
   labelHi: string;
+  aqiRange: string;
+  healthImpactEn: string;
+  healthImpactHi: string;
   estimatedSubIndex: number;
   pm25SubIndex: number;
   pm10SubIndex: number | null;

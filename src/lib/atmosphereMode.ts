@@ -14,12 +14,12 @@ export interface AtmosphereEffectProfile {
 }
 
 /**
- * Determines the page-wide atmospheric overlay behavior based on live location AQI:
+ * Determines the page-wide atmospheric overlay behavior aligned with the AQI scale:
  * - Before location AQI loads (`undefined` / `null`): clean drifting clouds on open
- * - `usAqi < 10`: wind streamlines only (no clouds, no smog)
- * - `10 <= usAqi < 50`: light airy clouds with gentle breeze, no smog
- * - `50 <= usAqi <= 150` (medium): moderate clouds and light smog haze
- * - `usAqi > 150` (high): dense smog haze and heavier cloud/fog layers
+ * - `< 10`: wind streamlines only (no clouds, no smog)
+ * - `10–50` (Good · Minimal impact): light airy clouds with gentle breeze, no smog
+ * - `51–100` (Satisfactory) & `101–200` (Moderately Polluted): moderate clouds and light/medium smog haze
+ * - `201–300` (Poor), `301–400` (Very Poor), `401–500` (Severe): dense smog haze and heavy cloud/fog layers
  */
 export function getAtmosphereEffectProfile(
   usAqi?: number | null
@@ -44,7 +44,7 @@ export function getAtmosphereEffectProfile(
     };
   }
 
-  if (usAqi < 50) {
+  if (usAqi <= 50) {
     return {
       mode: 'light_clouds',
       cloudDensity: 0.28,
@@ -54,18 +54,18 @@ export function getAtmosphereEffectProfile(
     };
   }
 
-  if (usAqi <= 150) {
-    const t = (usAqi - 50) / 100;
+  if (usAqi <= 200) {
+    const t = (usAqi - 50) / 150;
     return {
       mode: 'medium_clouds_smog',
-      cloudDensity: 0.42 + t * 0.2,
-      smogDensity: 0.32 + t * 0.25,
-      windDensity: 0.18,
-      smogWarmth: 0.35 + t * 0.25,
+      cloudDensity: 0.4 + t * 0.28,
+      smogDensity: 0.28 + t * 0.34,
+      windDensity: 0.16,
+      smogWarmth: 0.32 + t * 0.35,
     };
   }
 
-  const severity = Math.min(1, (usAqi - 150) / 150);
+  const severity = Math.min(1, (usAqi - 200) / 200);
   return {
     mode: 'high_smog_clouds',
     cloudDensity: 0.85 + severity * 0.15,

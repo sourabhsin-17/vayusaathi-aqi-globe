@@ -14,7 +14,12 @@ import {
   Wind,
 } from 'lucide-react';
 import { formatFreshnessLabel, formatObservationTimestamp } from '../lib/airQualityService';
-import { getEuropeanAqiLabel, getUsAqiLabel } from '../lib/cpcb';
+import {
+  CPCB_CATEGORY_STYLES,
+  CPCB_HEALTH_BANDS,
+  getEuropeanAqiLabel,
+  getUsAqiLabel,
+} from '../lib/cpcb';
 import { t } from '../lib/i18n';
 import type { AirQualitySnapshot, Language } from '../types/vayu';
 import { AirProgressRing } from './AirProgressRing';
@@ -523,31 +528,44 @@ export function LiveOverviewCard({
                 categoryKey={snapshot.cpcb.categoryKey}
                 label={lang === 'hi' ? snapshot.cpcb.labelHi : snapshot.cpcb.labelEn}
               />
+              <span className="rounded-md border border-white/12 bg-[#0C1322] px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#9FB0C7]">
+                {snapshot.cpcb.aqiRange}
+              </span>
             </div>
             <p className="mt-2.5 text-xs text-[#E6EDF7] font-mono-tabular">
-              CPCB est. index: <strong>{snapshot.cpcb.estimatedSubIndex}</strong> ({snapshot.cpcb.dominantPmPollutant} driven)
+              CPCB index: <strong>{snapshot.cpcb.estimatedSubIndex}</strong> ({snapshot.cpcb.dominantPmPollutant} driven)
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#E6EDF7]/90">
+              {lang === 'hi' ? snapshot.cpcb.healthImpactHi : snapshot.cpcb.healthImpactEn}
             </p>
             {euLabel && snapshot.current.europeanAqi !== null && snapshot.current.europeanAqi !== undefined ? (
-              <p className="mt-1 text-xs text-[#9FB0C7] font-mono-tabular">
+              <p className="mt-1.5 text-xs text-[#9FB0C7] font-mono-tabular">
                 {lang === 'hi' ? 'यूरोपीय EAQI:' : 'European EAQI:'}{' '}
                 <strong className="text-[#E6EDF7]">{snapshot.current.europeanAqi}</strong> ({lang === 'hi' ? euLabel.hi : euLabel.en})
               </p>
             ) : null}
 
-            <div className="mt-3 space-y-1">
-              <div className="relative h-2 w-full overflow-hidden rounded-full bg-[#0C1322] flex">
-                <div className="h-full w-1/6 bg-[#5DCAA5]" title="Good (0-30)" />
-                <div className="h-full w-1/6 bg-[#38BDF8]" title="Satisfactory (31-60)" />
-                <div className="h-full w-1/6 bg-amber-400" title="Moderate (61-90)" />
-                <div className="h-full w-1/6 bg-orange-400" title="Poor (91-120)" />
-                <div className="h-full w-1/6 bg-rose-400" title="Very Poor (121-250)" />
-                <div className="h-full w-1/6 bg-red-500" title="Severe (250+)" />
+            <div className="mt-3 space-y-1.5">
+              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#0C1322] flex gap-px">
+                {CPCB_HEALTH_BANDS.map((band) => {
+                  const isActiveBand = snapshot.cpcb.categoryKey === band.key;
+                  const bandStyle = CPCB_CATEGORY_STYLES[band.key];
+                  return (
+                    <div
+                      key={band.key}
+                      className={`h-full flex-1 ${bandStyle.barBg} transition-opacity ${
+                        isActiveBand ? 'opacity-100 ring-1 ring-white/80' : 'opacity-45'
+                      }`}
+                      title={`${band.aqiRange} (${band.labelEn}): ${band.healthImpactEn}`}
+                    />
+                  );
+                })}
               </div>
               <div className="flex justify-between text-[10px] text-[#9FB0C7] font-mono-tabular">
-                <span>Good</span>
-                <span>Mod</span>
-                <span>Poor</span>
-                <span>Severe</span>
+                <span>0–50 Good</span>
+                <span>101–200 Mod</span>
+                <span>201–300 Poor</span>
+                <span>401–500 Sev</span>
               </div>
             </div>
           </div>

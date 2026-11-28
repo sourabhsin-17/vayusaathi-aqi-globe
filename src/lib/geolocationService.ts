@@ -1,5 +1,4 @@
 import { ALL_MONITORED_CITIES } from './aqiCities';
-import { getUsAqiLabel } from './cpcb';
 import type {
   AirQualitySnapshot,
   HouseholdProfile,
@@ -153,6 +152,8 @@ export function evaluateHealthWarning(
   if (!snapshot) return null;
 
   const usAqi = snapshot.current.usAqi;
+  const cpcbAqi = snapshot.cpcb.estimatedSubIndex;
+  const effectiveAqi = Math.max(usAqi, cpcbAqi);
   const pm25 = snapshot.current.pm25;
   const whoMultiple = snapshot.whoPm25Ratio ?? Number((pm25 / 15).toFixed(1));
   const area = snapshot.location.exactAreaLabel || `${snapshot.location.name}, ${snapshot.location.state}`;
@@ -164,107 +165,138 @@ export function evaluateHealthWarning(
     profile.members.respiratoryOrCardiacSensitive ||
     profile.members.outdoorWorkers;
 
-  if (usAqi >= 201 || pm25 >= 125.5) {
+  // 401–500: Severe
+  if (cpcbAqi >= 401 || usAqi >= 401) {
     return {
       severity: 'critical',
       usAqi,
       pm25,
       whoMultiple,
       title: isHi
-        ? `गंभीर स्वास्थ्य चेतावनी: ${snapshot.location.name} में हवा बहुत अस्वस्थ (US AQI ${usAqi})`
-        : `Severe Health Warning: Very Unhealthy Air in ${snapshot.location.name} (US AQI ${usAqi})`,
+        ? `गंभीर आपातकाल (401–500 · Severe): ${snapshot.location.name} में हवा खतरनाक (CPCB ${cpcbAqi} / US AQI ${usAqi})`
+        : `Severe Air Warning (401–500 · Severe): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`,
       summary: isHi
-        ? `${area} में PM2.5 ${pm25} µg/m³ है (WHO 24h सुरक्षित सीमा से ${whoMultiple}×)। सभी लोगों के लिए सांस, हृदय और गले में जलन का गंभीर जोखिम है।`
-        : `Live air in ${area} is at ${pm25} µg/m³ PM2.5 (${whoMultiple}× the WHO 24h limit). Serious respiratory and cardiovascular risk for everyone.`,
+        ? `${area}: स्वस्थ लोगों में भी श्वसन प्रभाव; हल्की शारीरिक गतिविधि या फेफड़े/हृदय रोगियों पर गंभीर स्वास्थ्य प्रभाव। (PM2.5 ${pm25} µg/m³, WHO सीमा से ${whoMultiple}×)`
+        : `${area}: Respiratory effects even in healthy people; serious health impacts during light physical activity or for lung/heart patients. (PM2.5 ${pm25} µg/m³, ${whoMultiple}× WHO limit)`,
       immediateActions: isHi
         ? [
-            'सभी बाहरी व्यायाम, दौड़ और बच्चों का बाहर खेलना तुरंत रोकें।',
-            'बाहरी खिड़कियां व दरवाजे बंद रखें और HEPA एयर प्यूरीफायर चलाएं।',
-            'बाहर निकलना अनिवार्य हो तो अच्छी तरह फिट किया हुआ N95/FFP2 मास्क पहनें।',
+            'सभी बाहरी शारीरिक गतिविधि व बच्चों का बाहर निकलना तुरंत बंद करें।',
+            'खिड़कियां व दरवाजे बंद रखें और HEPA एयर प्यूरीफायर चलाएं।',
+            'अनिवाय होने पर अच्छी तरह फिट किया हुआ N95/FFP2 मास्क ही पहनें।',
           ]
         : [
-            'Stop outdoor workouts, jogging, and outdoor play immediately.',
-            'Keep windows and exterior doors closed; run a HEPA air purifier if available.',
-            'Wear a tightly fitted N95/FFP2 respirator if stepping outdoors.',
+            'Halt all outdoor physical activity, including light exertion for sensitive groups.',
+            'Keep windows and exterior doors sealed; run a HEPA air purifier continuously.',
+            'Wear a tightly fitted N95/FFP2 respirator if stepping outside is unavoidable.',
           ],
     };
   }
 
-  if (usAqi >= 151 || pm25 >= 55.5) {
+  // 301–400: Very Poor
+  if (cpcbAqi >= 301 || usAqi >= 301) {
+    return {
+      severity: 'critical',
+      usAqi,
+      pm25,
+      whoMultiple,
+      title: isHi
+        ? `बहुत खराब चेतावनी (301–400 · Very Poor): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`
+        : `Very Poor Air Warning (301–400 · Very Poor): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`,
+      summary: isHi
+        ? `${area}: लंबे समय तक संपर्क में रहने पर श्वसन संबंधी बीमारी; फेफड़ों और हृदय रोगियों पर गहरा असर। (PM2.5 ${pm25} µg/m³, WHO से ${whoMultiple}×)`
+        : `${area}: Respiratory illness on prolonged exposure; stronger effects on lung and heart patients. (PM2.5 ${pm25} µg/m³, ${whoMultiple}× WHO limit)`,
+      immediateActions: isHi
+        ? [
+            'बाहरी व्यायाम, दौड़ और लंबे समय तक बाहर रुकना तुरंत रोकें।',
+            'फेफड़े व हृदय रोगियों तथा बुजुर्गों को घर के अंदर रखें और दवाइयां तैयार रखें।',
+            'बाहर निकलना जरूरी हो तो फिटेड N95/FFP2 मास्क पहनें।',
+          ]
+        : [
+            'Stop prolonged outdoor exposure and all outdoor workouts immediately.',
+            'Keep people with lung or heart disease, children, and seniors indoors.',
+            'Wear a snug N95/FFP2 mask when stepping outside; keep rescue medication handy.',
+          ],
+    };
+  }
+
+  // 201–300: Poor
+  if (cpcbAqi >= 201 || usAqi >= 201) {
     return {
       severity: 'high',
       usAqi,
       pm25,
       whoMultiple,
       title: isHi
-        ? `स्वास्थ्य चेतावनी: ${snapshot.location.name} में अस्वस्थ हवा (US AQI ${usAqi})`
-        : `Health Warning: Unhealthy Air Quality in ${snapshot.location.name} (US AQI ${usAqi})`,
+        ? `खराब हवा चेतावनी (201–300 · Poor): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`
+        : `Poor Air Warning (201–300 · Poor): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`,
       summary: isHi
-        ? `${area} में PM2.5 ${pm25} µg/m³ (WHO सीमा से ${whoMultiple}×) है। लंबे समय तक बाहर रहने से स्वस्थ लोगों को भी सांस की तकलीफ हो सकती है।`
-        : `PM2.5 in ${area} reached ${pm25} µg/m³ (${whoMultiple}× WHO limit). Prolonged outdoor exposure poses health risks to everyone, especially children and seniors.`,
+        ? `${area}: लंबे समय तक संपर्क में रहने पर सांस लेने में तकलीफ; हृदय रोगियों को परेशानी। (PM2.5 ${pm25} µg/m³, WHO से ${whoMultiple}×)`
+        : `${area}: Breathing discomfort on prolonged exposure; discomfort for heart disease patients. (PM2.5 ${pm25} µg/m³, ${whoMultiple}× WHO limit)`,
       immediateActions: isHi
         ? [
-            'बच्चों, बुजुर्गों और अस्थमा/हृदय रोगियों को घर के अंदर रखें।',
+            'हृदय व श्वसन रोगी, बच्चे और बुजुर्ग लंबे समय तक बाहर रहने से बचें।',
             `जरूरी काम केवल सबसे साफ समय (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}) में करें।`,
             'ट्रैफिक के पास या बाहर निकलते समय N95/FFP2 मास्क का उपयोग करें।',
           ]
         : [
-            'Keep children, older adults, and sensitive groups indoors.',
-            `Reschedule essential errands to the cleanest window (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}).`,
-            'Use a snug N95/FFP2 mask when commuting or near traffic.',
+            'Limit prolonged outdoor time, especially for people with heart or lung conditions.',
+            `Schedule essential errands during the cleanest window (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}).`,
+            'Wear a snug N95/FFP2 mask when commuting or near road traffic.',
           ],
     };
   }
 
-  if (usAqi >= 101 || pm25 >= 35.5) {
-    const label = getUsAqiLabel(usAqi);
+  // 101–200: Moderately Polluted
+  if (effectiveAqi >= 101) {
     return {
       severity: 'elevated',
       usAqi,
       pm25,
       whoMultiple,
       title: isHi
-        ? `वायु स्वास्थ्य चेतावनी: ${snapshot.location.name} — ${label.hi} (US AQI ${usAqi})`
-        : `Air Health Alert: ${label.en} in ${snapshot.location.name} (US AQI ${usAqi})`,
+        ? `मध्यम प्रदूषित अलर्ट (101–200 · Moderately Polluted): ${snapshot.location.name} (AQI ${effectiveAqi})`
+        : `Moderately Polluted Alert (101–200): ${snapshot.location.name} (CPCB ${cpcbAqi} / US AQI ${usAqi})`,
       summary: isHi
-        ? `${area} में हवा स्वास्थ्य मानक से ऊपर (PM2.5 ${pm25} µg/m³, WHO से ${whoMultiple}×) है। संवेदनशील लोगों व बाहरी व्यायाम करने वालों को सावधानी रखनी चाहिए।`
-        : `${area} is above the healthy threshold at ${pm25} µg/m³ PM2.5 (${whoMultiple}× WHO limit). Sensitive groups and outdoor exercisers face elevated irritation risk.`,
+        ? `${area}: फेफड़े/हृदय रोगियों, बच्चों और बुजुर्गों को सांस लेने में तकलीफ। (PM2.5 ${pm25} µg/m³, WHO से ${whoMultiple}×)`
+        : `${area}: Breathing discomfort for people with lung/heart disease, children, and older adults. (PM2.5 ${pm25} µg/m³, ${whoMultiple}× WHO limit)`,
       immediateActions: isHi
         ? [
-            'कठिन बाहरी व्यायाम या व्यस्त सड़कों के पास दौड़ना कम करें।',
-            'बच्चों, वरिष्ठ नागरिकों व अस्थमा रोगियों पर खांसी/सांस फूलने के लक्षण देखें।',
+            'बच्चों, वरिष्ठ नागरिकों व फेफड़े/हृदय रोगियों का बाहर कठिन व्यायाम कम करें।',
+            `बाहरी गतिविधियाँ सबसे साफ समय (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}) में रखें।`,
           ]
         : [
-            'Reduce strenuous outdoor exertion and avoid exercising beside busy roads.',
-            'Watch for coughing or wheezing in children, seniors, and asthma/heart patients.',
+            'Reduce strenuous outdoor exertion for children, older adults, and lung/heart patients.',
+            `Prefer outdoor errands during the cleanest window (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}).`,
           ],
     };
   }
 
-  if (usAqi >= 51 && hasSensitiveMembers) {
+  // 51–100: Satisfactory (Minor breathing discomfort to sensitive people)
+  if (effectiveAqi >= 51 && hasSensitiveMembers) {
     return {
       severity: 'sensitive',
       usAqi,
       pm25,
       whoMultiple,
       title: isHi
-        ? `संवेदनशील समूह सूचना: ${snapshot.location.name} (US AQI ${usAqi})`
-        : `Sensitive-Group Caution in ${snapshot.location.name} (US AQI ${usAqi})`,
+        ? `संतोषजनक · संवेदनशील सावधानी (51–100): ${snapshot.location.name} (AQI ${effectiveAqi})`
+        : `Satisfactory · Sensitive-Group Caution (51–100): ${snapshot.location.name} (AQI ${effectiveAqi})`,
       summary: isHi
-        ? `${area} में हवा मध्यम स्तर (PM2.5 ${pm25} µg/m³) पर है। आपके परिवार में संवेदनशील सदस्य होने के कारण भारी ट्रैफिक समय टालें।`
-        : `Air in ${area} is Moderate (${pm25} µg/m³ PM2.5). Because your household includes sensitive members, avoid peak traffic hours (${snapshot.worstWindow.startLabel}–${snapshot.worstWindow.endLabel}).`,
+        ? `${area}: संवेदनशील लोगों को हल्की सांस लेने में परेशानी हो सकती है। (PM2.5 ${pm25} µg/m³) भारी ट्रैफिक समय (${snapshot.worstWindow.startLabel}–${snapshot.worstWindow.endLabel}) टालें।`
+        : `${area}: Minor breathing discomfort to sensitive people. (${pm25} µg/m³ PM2.5) Avoid peak traffic hours (${snapshot.worstWindow.startLabel}–${snapshot.worstWindow.endLabel}).`,
       immediateActions: isHi
         ? [
             `बाहरी सैर या खेल सबसे साफ समय (${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}) में रखें।`,
-            'दवाइयां/इनहेलर पास रखें और मुख्य सड़क से दूर पार्क चुनें।',
+            'संवेदनशील सदस्य दवाइयां/इनहेलर पास रखें और मुख्य सड़क से दूर मार्ग चुनें।',
           ]
         : [
             `Prefer outdoor walks during ${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}.`,
-            'Keep rescue inhalers handy and choose routes away from heavy traffic.',
+            'Keep rescue inhalers handy and choose routes away from busy roadways.',
           ],
     };
   }
 
+  // 0–50: Good (Minimal impact)
   return null;
 }
 

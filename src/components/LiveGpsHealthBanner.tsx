@@ -128,22 +128,22 @@ export function LiveGpsHealthBanner({
               {snapshot ? (
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-tabular ${
-                    snapshot.current.usAqi <= 50
+                    snapshot.current.usAqi <= 50 && snapshot.cpcb.estimatedSubIndex <= 50
                       ? 'border-[#5DCAA5]/40 bg-[#1D9E75]/15 text-[#5DCAA5]'
-                      : snapshot.current.usAqi <= 100
+                      : snapshot.current.usAqi <= 100 && snapshot.cpcb.estimatedSubIndex <= 100
                       ? 'border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[#38BDF8]'
-                      : snapshot.current.usAqi <= 150
+                      : snapshot.current.usAqi <= 150 && snapshot.cpcb.estimatedSubIndex <= 200
                       ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
                       : 'border-rose-400/45 bg-rose-500/18 text-rose-200'
                   }`}
                 >
-                  {snapshot.current.usAqi <= 100 ? (
+                  {snapshot.current.usAqi <= 100 && snapshot.cpcb.estimatedSubIndex <= 100 ? (
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   ) : (
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                   )}
-                  US AQI {snapshot.current.usAqi} ({isHi ? usLabel?.hi : usLabel?.en}) · PM2.5{' '}
-                  {snapshot.current.pm25} µg/m³
+                  CPCB {snapshot.cpcb.estimatedSubIndex} ({isHi ? snapshot.cpcb.labelHi : snapshot.cpcb.labelEn}) · US AQI{' '}
+                  {snapshot.current.usAqi} ({isHi ? usLabel?.hi : usLabel?.en}) · PM2.5 {snapshot.current.pm25} µg/m³
                 </span>
               ) : aqLoading ? (
                 <span className="font-mono-tabular text-[#38BDF8]">
@@ -161,6 +161,11 @@ export function LiveGpsHealthBanner({
                 </p>
                 {gpsStatusNote ? (
                   <p className="text-xs text-[#9FB0C7]">{gpsStatusNote}</p>
+                ) : snapshot ? (
+                  <p className="text-xs text-[#9FB0C7]">
+                    {snapshot.cpcb.aqiRange} ({isHi ? snapshot.cpcb.labelHi : snapshot.cpcb.labelEn}):{' '}
+                    {isHi ? snapshot.cpcb.healthImpactHi : snapshot.cpcb.healthImpactEn}
+                  </p>
                 ) : null}
               </div>
             </div>

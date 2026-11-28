@@ -8,25 +8,115 @@ interface BreakpointRow {
   key: CpcbCategoryKey;
   labelEn: string;
   labelHi: string;
+  aqiRange: string;
+  healthImpactEn: string;
+  healthImpactHi: string;
 }
 
+export interface CpcbBandMetadata {
+  key: CpcbCategoryKey;
+  aqiRange: string;
+  labelEn: string;
+  labelHi: string;
+  healthImpactEn: string;
+  healthImpactHi: string;
+}
+
+export const CPCB_HEALTH_BANDS: CpcbBandMetadata[] = [
+  {
+    key: 'good',
+    aqiRange: '0–50',
+    labelEn: 'Good',
+    labelHi: 'अच्छा (Good)',
+    healthImpactEn: 'Minimal impact.',
+    healthImpactHi: 'न्यूनतम प्रभाव।',
+  },
+  {
+    key: 'satisfactory',
+    aqiRange: '51–100',
+    labelEn: 'Satisfactory',
+    labelHi: 'संतोषजनक (Satisfactory)',
+    healthImpactEn: 'Minor breathing discomfort to sensitive people.',
+    healthImpactHi: 'संवेदनशील लोगों को हल्की सांस लेने में परेशानी।',
+  },
+  {
+    key: 'moderate',
+    aqiRange: '101–200',
+    labelEn: 'Moderately Polluted',
+    labelHi: 'मध्यम प्रदूषित (Moderately Polluted)',
+    healthImpactEn:
+      'Breathing discomfort for people with lung/heart disease, children, and older adults.',
+    healthImpactHi:
+      'फेफड़े/हृदय रोगियों, बच्चों और बुजुर्गों को सांस लेने में तकलीफ।',
+  },
+  {
+    key: 'poor',
+    aqiRange: '201–300',
+    labelEn: 'Poor',
+    labelHi: 'खराब (Poor)',
+    healthImpactEn:
+      'Breathing discomfort on prolonged exposure; discomfort for heart disease patients.',
+    healthImpactHi:
+      'लंबे समय तक संपर्क में रहने पर सांस लेने में तकलीफ; हृदय रोगियों को परेशानी।',
+  },
+  {
+    key: 'very_poor',
+    aqiRange: '301–400',
+    labelEn: 'Very Poor',
+    labelHi: 'बहुत खराब (Very Poor)',
+    healthImpactEn:
+      'Respiratory illness on prolonged exposure; stronger effects on lung and heart patients.',
+    healthImpactHi:
+      'लंबे समय तक संपर्क में रहने पर श्वसन संबंधी बीमारी; फेफड़ों और हृदय रोगियों पर गहरा असर।',
+  },
+  {
+    key: 'severe',
+    aqiRange: '401–500',
+    labelEn: 'Severe',
+    labelHi: 'गंभीर (Severe)',
+    healthImpactEn:
+      'Respiratory effects even in healthy people; serious health impacts during light physical activity or for lung/heart patients.',
+    healthImpactHi:
+      'स्वस्थ लोगों में भी श्वसन प्रभाव; हल्की शारीरिक गतिविधि या फेफड़े/हृदय रोगियों पर गंभीर स्वास्थ्य प्रभाव।',
+  },
+];
+
+const BAND_BY_KEY: Record<CpcbCategoryKey, CpcbBandMetadata> = {
+  good: CPCB_HEALTH_BANDS[0],
+  satisfactory: CPCB_HEALTH_BANDS[1],
+  moderate: CPCB_HEALTH_BANDS[2],
+  poor: CPCB_HEALTH_BANDS[3],
+  very_poor: CPCB_HEALTH_BANDS[4],
+  severe: CPCB_HEALTH_BANDS[5],
+};
+
 const PM25_BREAKPOINTS: BreakpointRow[] = [
-  { cLow: 0, cHigh: 30, iLow: 0, iHigh: 50, key: 'good', labelEn: 'Good', labelHi: 'अच्छा (Good)' },
-  { cLow: 30, cHigh: 60, iLow: 51, iHigh: 100, key: 'satisfactory', labelEn: 'Satisfactory', labelHi: 'संतोषजनक (Satisfactory)' },
-  { cLow: 60, cHigh: 90, iLow: 101, iHigh: 200, key: 'moderate', labelEn: 'Moderate', labelHi: 'मध्यम (Moderate)' },
-  { cLow: 90, cHigh: 120, iLow: 201, iHigh: 300, key: 'poor', labelEn: 'Poor', labelHi: 'खराब (Poor)' },
-  { cLow: 120, cHigh: 250, iLow: 301, iHigh: 400, key: 'very_poor', labelEn: 'Very Poor', labelHi: 'बहुत खराब (Very Poor)' },
-  { cLow: 250, cHigh: 500, iLow: 401, iHigh: 500, key: 'severe', labelEn: 'Severe', labelHi: 'गंभीर (Severe)' },
+  { cLow: 0, cHigh: 30, iLow: 0, iHigh: 50, ...BAND_BY_KEY.good },
+  { cLow: 30, cHigh: 60, iLow: 51, iHigh: 100, ...BAND_BY_KEY.satisfactory },
+  { cLow: 60, cHigh: 90, iLow: 101, iHigh: 200, ...BAND_BY_KEY.moderate },
+  { cLow: 90, cHigh: 120, iLow: 201, iHigh: 300, ...BAND_BY_KEY.poor },
+  { cLow: 120, cHigh: 250, iLow: 301, iHigh: 400, ...BAND_BY_KEY.very_poor },
+  { cLow: 250, cHigh: 500, iLow: 401, iHigh: 500, ...BAND_BY_KEY.severe },
 ];
 
 const PM10_BREAKPOINTS: BreakpointRow[] = [
-  { cLow: 0, cHigh: 50, iLow: 0, iHigh: 50, key: 'good', labelEn: 'Good', labelHi: 'अच्छा (Good)' },
-  { cLow: 50, cHigh: 100, iLow: 51, iHigh: 100, key: 'satisfactory', labelEn: 'Satisfactory', labelHi: 'संतोषजनक (Satisfactory)' },
-  { cLow: 100, cHigh: 250, iLow: 101, iHigh: 200, key: 'moderate', labelEn: 'Moderate', labelHi: 'मध्यम (Moderate)' },
-  { cLow: 250, cHigh: 350, iLow: 201, iHigh: 300, key: 'poor', labelEn: 'Poor', labelHi: 'खराब (Poor)' },
-  { cLow: 350, cHigh: 430, iLow: 301, iHigh: 400, key: 'very_poor', labelEn: 'Very Poor', labelHi: 'बहुत खराब (Very Poor)' },
-  { cLow: 430, cHigh: 700, iLow: 401, iHigh: 500, key: 'severe', labelEn: 'Severe', labelHi: 'गंभीर (Severe)' },
+  { cLow: 0, cHigh: 50, iLow: 0, iHigh: 50, ...BAND_BY_KEY.good },
+  { cLow: 50, cHigh: 100, iLow: 51, iHigh: 100, ...BAND_BY_KEY.satisfactory },
+  { cLow: 100, cHigh: 250, iLow: 101, iHigh: 200, ...BAND_BY_KEY.moderate },
+  { cLow: 250, cHigh: 350, iLow: 201, iHigh: 300, ...BAND_BY_KEY.poor },
+  { cLow: 350, cHigh: 430, iLow: 301, iHigh: 400, ...BAND_BY_KEY.very_poor },
+  { cLow: 430, cHigh: 700, iLow: 401, iHigh: 500, ...BAND_BY_KEY.severe },
 ];
+
+export function getCpcbBandByIndex(subIndex: number): CpcbBandMetadata {
+  const val = Number.isFinite(subIndex) ? subIndex : 0;
+  if (val <= 50) return BAND_BY_KEY.good;
+  if (val <= 100) return BAND_BY_KEY.satisfactory;
+  if (val <= 200) return BAND_BY_KEY.moderate;
+  if (val <= 300) return BAND_BY_KEY.poor;
+  if (val <= 400) return BAND_BY_KEY.very_poor;
+  return BAND_BY_KEY.severe;
+}
 
 export function computeSubIndex(value: number, table: BreakpointRow[]): {
   subIndex: number;
@@ -77,6 +167,9 @@ export function estimateCpcbFromPm(pm25: number, pm10: number | null): CpcbEvalu
     categoryKey: winner.row.key,
     labelEn: winner.row.labelEn,
     labelHi: winner.row.labelHi,
+    aqiRange: winner.row.aqiRange,
+    healthImpactEn: winner.row.healthImpactEn,
+    healthImpactHi: winner.row.healthImpactHi,
     estimatedSubIndex: winner.subIndex,
     pm25SubIndex: pm25Res.subIndex,
     pm10SubIndex: pm10Res ? pm10Res.subIndex : null,
