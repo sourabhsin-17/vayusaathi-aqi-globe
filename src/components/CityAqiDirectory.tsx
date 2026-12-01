@@ -249,15 +249,10 @@ export function CityAqiDirectory({
               className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display"
             >
               {lang === 'hi'
-                ? `दुनिया और भारत के ${ALL_MONITORED_CITIES.length} AQI-निगरानी शहर`
-                : `Worldwide & All-India AQI Meter Network (${ALL_MONITORED_CITIES.length} Cities)`}
+                ? `दुनिया और भारत के ${ALL_MONITORED_CITIES.length} शहर`
+                : `Worldwide & India Network (${ALL_MONITORED_CITIES.length} Cities)`}
             </h2>
           </div>
-          <p className="text-xs text-[#9FB0C7]">
-            {lang === 'hi'
-              ? 'CPCB, EPA, EEA, AirKorea और Open-Meteo (CAMS/ECMWF) द्वारा आच्छादित शहर। किसी भी शहर पर क्लिक करके लाइव पूर्वानुमान और 3D ग्लोब देखें।'
-              : 'Live Open-Meteo (CAMS/ECMWF) telemetry across global capitals, coastal hubs, and Indian CAAQMS stations. Search any town on Earth.'}
-          </p>
         </div>
 
         <button
@@ -615,7 +610,7 @@ export function CityAqiDirectory({
                         </span>
                       </div>
                       <p className="truncate text-[10px] font-mono-tabular text-[#9FB0C7]">
-                        {reading.sourceName} · {formatFreshnessLabel(reading.fetchedAtIso, lang, nowMs)}
+                        {formatFreshnessLabel(reading.fetchedAtIso, lang, nowMs)}
                       </p>
                     </div>
                   ) : (

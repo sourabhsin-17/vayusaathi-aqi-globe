@@ -141,20 +141,13 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
 
   return (
     <section id="what-if" aria-label={t(lang, 'whatIfTitle')} className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-            09. {isHi ? 'पारदर्शी प्रभाव सिम्युलेटर' : 'Interactive Scenario Workbench'}
-          </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-            {t(lang, 'whatIfTitle')}
-          </h2>
-        </div>
-        <span className="text-xs text-[#9FB0C7]">
-          {isHi
-            ? 'सभी संख्याएं पारदर्शी सूत्रों पर आधारित अनुमान हैं'
-            : 'All numbers are estimates derived from transparent formulas'}
-        </span>
+      <div>
+        <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+          09. {isHi ? 'प्रभाव सिम्युलेटर' : 'Simulator'}
+        </p>
+        <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+          {t(lang, 'whatIfTitle')}
+        </h2>
       </div>
 
       <div className="obsidian-surface rounded-3xl p-6 space-y-6">
@@ -210,9 +203,7 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
           {/* Interactive Switch Tiles */}
           <div className="space-y-3 lg:col-span-7">
             <p className="text-sm font-semibold text-[#E6EDF7]">
-              {isHi
-                ? 'नीचे दिए गए विकल्प चुनें और दैनिक प्रभाव देखें:'
-                : 'Toggle daily choices to test combined exposure & CO₂ impact:'}
+              {isHi ? 'दैनिक विकल्प चुनें:' : 'Daily choices:'}
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {toggleItems.map((item) => {
@@ -321,10 +312,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
                   />
                 </div>
               </div>
-
-              <p className="text-xs text-[#9FB0C7] leading-relaxed">
-                {result.assumptionsAndLimits}
-              </p>
             </div>
 
             <button
@@ -345,8 +332,11 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
 
         {showFormulas ? (
           <div className="space-y-2.5 border-t border-white/10 pt-4">
+            <p className="text-xs text-[#9FB0C7] leading-relaxed">
+              {result.assumptionsAndLimits}
+            </p>
             <h3 className="text-xs font-semibold text-[#E6EDF7]">
-              {isHi ? 'चयनित विकल्पों का गणना विवरण' : 'Step-by-Step Formula Breakdown'}
+              {isHi ? 'गणना विवरण' : 'Formula Breakdown'}
             </h3>
             {result.breakdown.length === 0 ? (
               <p className="text-xs text-[#9FB0C7]">

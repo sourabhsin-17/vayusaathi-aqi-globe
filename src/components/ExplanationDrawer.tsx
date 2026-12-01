@@ -33,11 +33,11 @@ export function ExplanationFields({
 
   return (
     <div
-      className={`mt-4 space-y-3 border-t pt-3.5 text-xs ${
+      className={`mt-4 space-y-2.5 border-t pt-3 text-xs ${
         isLight ? 'border-[#182947]/15' : 'border-white/10'
       }`}
     >
-      {/* Highlight Summary Row */}
+      {/* Compact Highlight Summary Row */}
       <div className="grid grid-cols-2 gap-2">
         <div
           className={`rounded-xl border p-2.5 ${
@@ -74,87 +74,61 @@ export function ExplanationFields({
         </div>
       </div>
 
-      {/* Concise Why, Who, Effort/Cost, Limitations */}
-      <dl className="space-y-2 leading-relaxed">
-        <div>
-          <dt className={`inline font-semibold ${isLight ? 'text-[#182947]' : 'text-[#38BDF8]'}`}>
-            {t(lang, 'whyLabel')}:{' '}
-          </dt>
-          <dd className={`inline ${isLight ? 'text-[#182947]/85' : 'text-[#E6EDF7]/90'}`}>{why}</dd>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            <strong className={isLight ? 'text-[#182947]/75' : 'text-[#9FB0C7]'}>
-              {t(lang, 'whoLabel')}:
-            </strong>{' '}
-            <span className={isLight ? 'text-[#182947]' : 'text-[#E6EDF7]'}>{whoFor}</span>
-          </span>
-          <span aria-hidden="true" className={isLight ? 'text-[#182947]/35' : 'text-white/30'}>
-            ·
-          </span>
-          <span>
-            <strong className={isLight ? 'text-[#182947]/75' : 'text-[#9FB0C7]'}>
-              {t(lang, 'effortLabel')}:
-            </strong>{' '}
-            <span className={`font-semibold ${isLight ? 'text-[#182947]' : 'text-[#E6EDF7]'}`}>
-              {effort}
-            </span>
-          </span>
-          <span aria-hidden="true" className={isLight ? 'text-[#182947]/35' : 'text-white/30'}>
-            ·
-          </span>
-          <span>
-            <strong className={isLight ? 'text-[#182947]/75' : 'text-[#9FB0C7]'}>
-              {t(lang, 'costLabel')}:
-            </strong>{' '}
-            <span className={`font-semibold ${isLight ? 'text-[#182947]' : 'text-[#E6EDF7]'}`}>
-              {cost}
-            </span>
-          </span>
-        </div>
-
-        <div>
-          <dt className={`inline font-semibold ${isLight ? 'text-[#182947]/75' : 'text-[#9FB0C7]'}`}>
-            {t(lang, 'limitsLabel')}:{' '}
-          </dt>
-          <dd className={`inline ${isLight ? 'text-[#182947]/80' : 'text-[#9FB0C7]'}`}>
-            {limitations}
-          </dd>
-        </div>
-      </dl>
-
-      {formulaDetail ? (
-        <div>
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((prev) => !prev)}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-              isLight
-                ? 'border-[#182947]/20 bg-[#F4F0E6] text-[#182947] hover:bg-[#EAE3D5]'
-                : 'border-white/15 bg-white/[0.06] text-[#38BDF8] hover:bg-white/[0.12]'
-            }`}
-          >
-            <span>{t(lang, 'howCalculated')}</span>
-            {open ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={`text-[11px] font-mono-tabular ${isLight ? 'text-[#182947]/75' : 'text-[#9FB0C7]'}`}>
+          {effort} · {cost}
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            isLight
+              ? 'border-[#182947]/20 bg-[#F4F0E6] text-[#182947] hover:bg-[#EAE3D5]'
+              : 'border-white/15 bg-white/[0.06] text-[#38BDF8] hover:bg-white/[0.12]'
+          }`}
+        >
+          <span>{lang === 'hi' ? (open ? 'कम विवरण' : 'विवरण') : open ? 'Hide details' : 'Details'}</span>
           {open ? (
-            <div
-              className={`mt-2 rounded-xl border p-3 text-xs font-mono-tabular leading-relaxed ${
-                isLight
-                  ? 'border-[#182947]/15 bg-[#F4F0E6] text-[#182947]'
-                  : 'border-white/10 bg-[#0C1322] text-[#E6EDF7]/90'
-              }`}
-            >
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {open ? (
+        <dl
+          className={`space-y-2 rounded-xl border p-3 leading-relaxed ${
+            isLight
+              ? 'border-[#182947]/15 bg-[#F4F0E6] text-[#182947]'
+              : 'border-white/10 bg-[#0C1322]/85 text-[#E6EDF7]/90'
+          }`}
+        >
+          <div>
+            <dt className={`inline font-semibold ${isLight ? 'text-[#182947]' : 'text-[#38BDF8]'}`}>
+              {t(lang, 'whyLabel')}:{' '}
+            </dt>
+            <dd className="inline">{why}</dd>
+          </div>
+          <div>
+            <dt className={`inline font-semibold ${isLight ? 'text-[#182947]/80' : 'text-[#9FB0C7]'}`}>
+              {t(lang, 'whoLabel')}:{' '}
+            </dt>
+            <dd className="inline">{whoFor}</dd>
+          </div>
+          <div>
+            <dt className={`inline font-semibold ${isLight ? 'text-[#182947]/80' : 'text-[#9FB0C7]'}`}>
+              {t(lang, 'limitsLabel')}:{' '}
+            </dt>
+            <dd className={`inline ${isLight ? 'text-[#182947]/80' : 'text-[#9FB0C7]'}`}>{limitations}</dd>
+          </div>
+          {formulaDetail ? (
+            <div className="border-t border-white/10 pt-2 font-mono-tabular text-[11px] text-[#9FB0C7]">
               {formulaDetail}
             </div>
           ) : null}
-        </div>
+        </dl>
       ) : null}
     </div>
   );

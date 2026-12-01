@@ -96,54 +96,41 @@ export function AskAssistant({ snapshot, profile }: AskAssistantProps) {
 
   return (
     <section id="assistant" aria-label={t(lang, 'assistantTitle')} className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-            10. {lang === 'hi' ? 'प्रत्यक्ष प्रश्नोत्तर' : 'Verified Q&A'}
-          </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-            {t(lang, 'assistantTitle')}
-          </h2>
-        </div>
-        <span className="text-xs text-[#9FB0C7]">
-          {lang === 'hi'
-            ? 'हर उत्तर लाइव डेटा स्रोत, समय और AQI मान का हवाला देता है'
-            : 'Every reply cites live source, observation timestamp, and AQI value'}
-        </span>
+      <div>
+        <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+          10. {lang === 'hi' ? 'सहायक' : 'Q&A'}
+        </p>
+        <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+          {t(lang, 'assistantTitle')}
+        </h2>
       </div>
 
-      <div className="obsidian-surface rounded-3xl p-6 space-y-5">
-        {/* Grounding Context Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/12 bg-[#0C1322]/85 px-4 py-2.5 text-xs text-[#9FB0C7]">
-          <div className="flex items-center gap-2 font-medium text-[#E6EDF7]">
+      <div className="obsidian-surface rounded-3xl p-6 space-y-4">
+        {/* Compact Grounding Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/12 bg-[#0C1322]/85 px-4 py-2 text-xs text-[#9FB0C7]">
+          <div className="flex items-center gap-2 font-semibold text-[#E6EDF7]">
             <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-            <span>
-              {lang === 'hi' ? 'लाइव संदर्भ सक्रिय:' : 'Grounded in live telemetry:'}{' '}
-              <strong className="font-semibold text-[#38BDF8]">{snapshot.location.name}</strong>
-            </span>
+            <span className="text-[#38BDF8]">{snapshot.location.name}</span>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono-tabular text-[11px] text-[#9FB0C7]">
             <span>US AQI {snapshot.current.usAqi}</span>
             <span>PM2.5 {snapshot.current.pm25} µg/m³</span>
             <span className="text-[#5DCAA5]">
-              {lang === 'hi' ? 'सबसे स्वच्छ:' : 'Best:'} {snapshot.cleanestWindow.startLabel}–{snapshot.cleanestWindow.endLabel}
+              {lang === 'hi' ? 'स्वच्छ:' : 'Best:'} {snapshot.cleanestWindow.startLabel}–{snapshot.cleanestWindow.endLabel}
             </span>
           </div>
         </div>
 
-        {/* Clean Suggestion Prompt Cards */}
+        {/* Quick Prompt Chips */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {quickQuestions.map((q, idx) => (
+          {quickQuestions.map((q) => (
             <button
               key={q}
               type="button"
               disabled={sending}
               onClick={() => void submitQuestion(q)}
-              className="min-h-[44px] rounded-2xl border border-white/12 bg-[#0C1322]/85 px-4 py-2.5 text-left text-xs font-semibold text-[#E6EDF7] transition-colors hover:border-[#38BDF8] hover:bg-[#182947] disabled:opacity-60"
+              className="min-h-[42px] rounded-2xl border border-white/12 bg-[#0C1322]/85 px-4 py-2.5 text-left text-xs font-semibold text-[#E6EDF7] transition-colors hover:border-[#38BDF8] hover:bg-[#182947] disabled:opacity-60"
             >
-              <span className="block font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#38BDF8] mb-0.5">
-                0{idx + 1}. {lang === 'hi' ? 'त्वरित प्रश्न' : 'Ask prompt'}
-              </span>
               {q}
             </button>
           ))}
@@ -152,16 +139,16 @@ export function AskAssistant({ snapshot, profile }: AskAssistantProps) {
         {/* Conversation Feed */}
         <div
           aria-live="polite"
-          className="space-y-4 max-h-[420px] overflow-y-auto pr-1"
+          className="space-y-3 max-h-[420px] overflow-y-auto pr-1"
         >
           {messages.length === 0 ? (
-            <div className="flex items-start gap-3 rounded-2xl border border-[#38BDF8]/25 bg-[#182947] p-4 text-sm text-[#E6EDF7]">
-              <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
-              <p className="text-[#E6EDF7]/90">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-[#38BDF8]/25 bg-[#182947] px-4 py-3 text-xs text-[#E6EDF7]/90">
+              <MessageSquare className="h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+              <span>
                 {lang === 'hi'
-                  ? `${snapshot.location.name} (US AQI ${snapshot.current.usAqi}) और आपकी प्रोफ़ाइल के अनुसार कोई भी सवाल पूछें।`
-                  : `Ask a question tailored to ${snapshot.location.name} (live US AQI ${snapshot.current.usAqi}) and your household profile.`}
-              </p>
+                  ? `${snapshot.location.name} (US AQI ${snapshot.current.usAqi}) के बारे में पूछें।`
+                  : `Ask anything about ${snapshot.location.name} (US AQI ${snapshot.current.usAqi}).`}
+              </span>
             </div>
           ) : (
             messages.map((msg) => (
@@ -185,23 +172,17 @@ export function AskAssistant({ snapshot, profile }: AskAssistantProps) {
                 </p>
 
                 {msg.replyMeta ? (
-                  <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
+                  <div className="mt-2.5 border-t border-white/10 pt-2 text-[11px] text-[#9FB0C7]">
                     {msg.replyMeta.promptGuardTriggered ? (
-                      <p className="flex items-center gap-1.5 font-semibold text-amber-300">
+                      <p className="mb-1 flex items-center gap-1.5 font-semibold text-amber-300">
                         <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Prompt safety guard active</span>
+                        <span>Prompt guard active</span>
                       </p>
                     ) : null}
                     <p className="font-mono-tabular">
-                      <strong className="text-[#E6EDF7]">Source:</strong> {msg.replyMeta.citedSource} ·{' '}
-                      <strong className="text-[#E6EDF7]">Observed:</strong> {formatObservationTimestamp(msg.replyMeta.citedTimestamp)} ·{' '}
-                      <strong className="text-[#E6EDF7]">US AQI:</strong> {msg.replyMeta.citedUsAqi} ({msg.replyMeta.citedCpcbCategory})
-                    </p>
-                    <p>
-                      <strong className="text-[#E6EDF7]">{t(lang, 'limitsLabel')}:</strong> {msg.replyMeta.limitations}
-                    </p>
-                    <p className="text-[#9FB0C7]/85">
-                      {msg.replyMeta.generalGuidanceNote} ({msg.replyMeta.mode === 'ai' ? 'AI' : 'Basic rule-based mode'})
+                      Open-Meteo · {formatObservationTimestamp(msg.replyMeta.citedTimestamp)} · US AQI{' '}
+                      {msg.replyMeta.citedUsAqi} ({msg.replyMeta.citedCpcbCategory}) ·{' '}
+                      {msg.replyMeta.mode === 'ai' ? 'AI' : 'Rule-based'}
                     </p>
                   </div>
                 ) : null}

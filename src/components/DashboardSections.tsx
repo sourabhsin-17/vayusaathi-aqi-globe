@@ -112,40 +112,42 @@ export function DashboardSections({
 
   return (
     <div className="space-y-8">
-      {/* Transparent Mode Banner */}
+      {/* Compact Status Banner */}
       <div
         role="status"
         aria-live="polite"
-        className={`rounded-2xl border px-5 py-4 text-xs ${
+        className={`rounded-2xl border px-4 py-3 text-xs ${
           mode === 'fallback'
             ? 'border-amber-400/35 bg-amber-500/12 text-amber-100'
             : 'border-[#5DCAA5]/35 bg-[#1D9E75]/15 text-[#E6EDF7]'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-bold text-[#38BDF8]">
-            {mode === 'fallback' ? t(lang, 'basicModeNotice') : t(lang, 'aiModeLabel')}
+          <span className="font-semibold text-[#38BDF8]">
+            {mode === 'fallback'
+              ? lang === 'hi'
+                ? 'रूल-आधारित मोड'
+                : 'Rule-based mode'
+              : lang === 'hi'
+              ? 'लाइव AI सलाह'
+              : 'Live AI advisory'}
           </span>
-          <span className="text-[#9FB0C7]">{advisory.medicalDisclaimer}</span>
+          {mode === 'fallback' && fallbackReason ? (
+            <span className="text-[11px] text-amber-200/90">{fallbackReason}</span>
+          ) : null}
         </div>
-        {mode === 'fallback' && fallbackReason ? (
-          <p className="mt-1 text-[11px] text-amber-200">Detail: {fallbackReason}</p>
-        ) : null}
-        <p className="mt-1.5 text-sm font-semibold text-[#E6EDF7]">{advisory.summaryBanner}</p>
+        <p className="mt-1 text-sm font-semibold text-[#E6EDF7]">{advisory.summaryBanner}</p>
       </div>
 
       {/* SECTION 04: PRIORITY ACTIONS BENTO */}
       <section id="top-actions" aria-label={t(lang, 'top3Title')} className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-              04. {lang === 'hi' ? 'आज की प्राथमिकता' : 'Priority Actions'}
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-              {t(lang, 'top3Title')}
-            </h2>
-          </div>
-          <p className="text-xs text-[#9FB0C7]">{t(lang, 'generalGuidanceNote')}</p>
+        <div>
+          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+            04. {lang === 'hi' ? 'प्राथमिकता' : 'Priority'}
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+            {t(lang, 'top3Title')}
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -185,20 +187,13 @@ export function DashboardSections({
 
       {/* SECTION 05: ASYMMETRIC TIME-OF-DAY BENTO PLANNER */}
       <section id="planner" aria-label={t(lang, 'dailyPlannerTitle')} className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-              05. {lang === 'hi' ? 'समय-सारिणी मार्गदर्शन' : 'Hourly Rhythm'}
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-              {t(lang, 'dailyPlannerTitle')}
-            </h2>
-          </div>
-          <span className="text-xs text-[#9FB0C7]">
-            {lang === 'hi'
-              ? 'सुबह, सफर, दोपहर, शाम और रात के लाइव पूर्वानुमान पर आधारित'
-              : 'Aligned to hourly Open-Meteo forecast windows & your commute times'}
-          </span>
+        <div>
+          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+            05. {lang === 'hi' ? 'दैनिक समय-सारिणी' : 'Hourly Plan'}
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+            {t(lang, 'dailyPlannerTitle')}
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
@@ -247,20 +242,13 @@ export function DashboardSections({
         aria-label={t(lang, 'alternativesTitle')}
         className="space-y-4"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#5DCAA5]">
-              06. {lang === 'hi' ? 'कम उत्सर्जन व यात्रा' : 'Sustainable Choices'}
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-              {t(lang, 'alternativesTitle')}
-            </h2>
-          </div>
-          <span className="text-xs text-[#9FB0C7]">
-            {lang === 'hi'
-              ? 'अनुमानित संपर्क बदलाव + प्रति ट्रिप CO2 बचत'
-              : 'Includes estimated personal exposure change & CO2 saved per trip'}
-          </span>
+        <div>
+          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#5DCAA5]">
+            06. {lang === 'hi' ? 'कम उत्सर्जन' : 'Low Emission'}
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+            {t(lang, 'alternativesTitle')}
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -328,24 +316,20 @@ export function DashboardSections({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-                  07. {lang === 'hi' ? 'घर के अंदर सुरक्षा' : 'Indoor Air Care'}
+                  07. {lang === 'hi' ? 'घर के अंदर' : 'Indoor Care'}
                 </p>
                 <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
                   {t(lang, 'indoorTitle')}
                 </h2>
               </div>
-              <span className="font-mono-tabular text-[11px] font-semibold text-[#5DCAA5]">
+              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] font-semibold text-[#5DCAA5]">
+                <Home className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                 {completedHacksCount}/{advisory.indoorGuidance.lowCostHacks.length}{' '}
-                {lang === 'hi' ? 'कदम पूरे' : 'steps checked'}
+                {lang === 'hi' ? 'पूरे' : 'done'}
               </span>
             </div>
 
-            <div className="flex items-start gap-2.5 rounded-2xl border border-white/10 bg-[#0C1322]/80 px-4 py-3 text-xs text-[#9FB0C7]">
-              <Home className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
-              <span>{t(lang, 'indoorNoSensorNote')}</span>
-            </div>
-
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <h3 className="text-base font-semibold text-[#E6EDF7] font-display">
                 {advisory.indoorGuidance.ventilationHeadline}
               </h3>
@@ -426,16 +410,13 @@ export function DashboardSections({
           className="obsidian-surface flex flex-col justify-between rounded-3xl p-6 space-y-5 lg:col-span-6"
         >
           <div className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">
-                  08. {lang === 'hi' ? 'परिवार सुरक्षा' : 'Family Protection'}
-                </p>
-                <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
-                  {t(lang, 'familyTitle')}
-                </h2>
-              </div>
-              <span className="text-[11px] text-[#9FB0C7]">{t(lang, 'generalGuidanceNote')}</span>
+            <div>
+              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">
+                08. {lang === 'hi' ? 'परिवार सुरक्षा' : 'Family Protection'}
+              </p>
+              <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
+                {t(lang, 'familyTitle')}
+              </h2>
             </div>
 
             {/* Interactive group selector tabs */}

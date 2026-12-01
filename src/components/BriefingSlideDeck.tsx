@@ -628,7 +628,7 @@ export function BriefingSlideDeck({
                     </div>
 
                     <p className="text-[11px] text-[#9FB0C7] font-mono-tabular">
-                      Open-Meteo CAMS Hourly · General guidance, not medical advice
+                      Open-Meteo CAMS Hourly
                     </p>
                   </>
                 ) : null}
@@ -1052,7 +1052,7 @@ export function BriefingSlideDeck({
                     </span>
                   </span>
                   <span>
-                    {isHi ? 'केवल सूत्र गुणक अनुमान' : 'Pure formula multiplier · General guidance'}
+                    {isHi ? 'सूत्र गुणक अनुमान' : 'Formula multiplier'}
                   </span>
                 </div>
               </div>
@@ -1080,7 +1080,7 @@ export function BriefingSlideDeck({
           })}
         </div>
         <span className="font-mono-tabular text-[11px] text-[#9FB0C7]">
-          {snapshot.sourceName} · {isHi ? 'केवल सामान्य मार्गदर्शन' : 'General guidance, not medical advice'}
+          {snapshot.sourceName}
         </span>
       </div>
     </section>

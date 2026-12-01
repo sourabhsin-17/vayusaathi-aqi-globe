@@ -379,20 +379,12 @@ export function LiveOverviewCard({
             {t(lang, 'liveAirTitle')} — {snapshot.location.name}, {snapshot.location.state}
           </h2>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#9FB0C7]">
-            <span>
-              {t(lang, 'sourcePrefix')} <strong className="text-[#E6EDF7]">{snapshot.sourceName}</strong>
-            </span>
+            <strong className="text-[#E6EDF7]">Open-Meteo (CAMS)</strong>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">
-              {t(lang, 'observedPrefix')} <strong className="text-[#E6EDF7]">{observedText}</strong>
-            </span>
+            <span className="font-mono-tabular">{observedText}</span>
             <span aria-hidden="true">·</span>
             <span className={`font-semibold ${snapshot.isStale ? 'text-amber-300' : 'text-[#5DCAA5]'}`}>
               {freshness}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#38BDF8]">
-              {lang === 'hi' ? 'स्वतः जांच हर 5 मिनट' : 'Auto-checks every 5m'}
             </span>
           </div>
         </div>
@@ -445,7 +437,7 @@ export function LiveOverviewCard({
               <ShieldAlert className="h-5 w-5 shrink-0 text-rose-300" aria-hidden="true" />
             )}
             <span className="text-xs font-bold uppercase tracking-wide text-[#E6EDF7]">
-              {lang === 'hi' ? 'सरल निर्णय — अभी बाहर जाएं या नहीं?' : 'Quick Everyday Answer — Can I Go Outside Right Now?'}
+              {lang === 'hi' ? 'बाहरी निर्णय' : 'Outdoor Verdict'}
             </span>
           </div>
 
@@ -569,9 +561,6 @@ export function LiveOverviewCard({
               </div>
             </div>
           </div>
-          <p className="mt-3 text-[11px] text-[#9FB0C7]">
-            {lang === 'hi' ? snapshot.cpcb.attributionLabelHi : snapshot.cpcb.attributionLabelEn}
-          </p>
         </div>
 
         {/* 3 Cols: Midnight Obsidian Live Weather & Dispersion Card */}
@@ -663,7 +652,7 @@ export function LiveOverviewCard({
             )}
             <div className="min-w-0">
               <p className="font-semibold text-[#E6EDF7]">
-                {lang === 'hi' ? 'क्रॉस-सत्यापन:' : 'Double-Check:'}{' '}
+                {lang === 'hi' ? 'क्रॉस-सत्यापन:' : 'Verified:'}{' '}
                 <span
                   className={
                     snapshot.verification.overallAgreement === 'high_agreement'
@@ -679,15 +668,12 @@ export function LiveOverviewCard({
                       : 'Model + Ground Sensors Agree'
                     : snapshot.verification.overallAgreement === 'moderate_variance'
                     ? lang === 'hi'
-                      ? 'स्थानीय सेंसर अंतर पाया गया'
-                      : 'Local Street Sensor Variance'
+                      ? 'स्थानीय सेंसर अंतर'
+                      : 'Local Sensor Variance'
                     : lang === 'hi'
-                    ? 'CAMS + US EPA + CPCB सूत्र सत्यापित'
-                    : 'CAMS + US EPA & CPCB Formula Verified'}
+                    ? 'CAMS + EPA + CPCB'
+                    : 'CAMS + EPA & CPCB'}
                 </span>
-              </p>
-              <p className="mt-0.5 text-[11px] text-[#9FB0C7]">
-                {lang === 'hi' ? snapshot.verification.notesHi : snapshot.verification.notesEn}
               </p>
             </div>
           </div>
@@ -767,17 +753,15 @@ export function LiveOverviewCard({
                       {item.value === null ? '—' : item.value}
                     </p>
                   </div>
-                  <div className="mt-3 space-y-1.5">
+                  <div className="mt-3 space-y-1">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                       <div className={`h-full rounded-full ${item.barFill}`} style={{ width: `${barPct}%` }} />
                     </div>
-                    <p className="text-[10px] font-medium text-[#9FB0C7] leading-snug">
-                      {item.value === null
-                        ? lang === 'hi'
-                          ? 'डेटा उपलब्ध नहीं'
-                          : 'Not reported for this hour'
-                        : item.note}
-                    </p>
+                    {item.value === null ? (
+                      <p className="text-[10px] font-medium text-[#9FB0C7]">
+                        {lang === 'hi' ? 'उपलब्ध नहीं' : 'Unavailable'}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               );

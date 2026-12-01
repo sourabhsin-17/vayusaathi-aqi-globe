@@ -106,15 +106,10 @@ export function LocationExplorer({
               className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display"
             >
               {lang === 'hi'
-                ? 'विश्व और भारत मानचित्र व 3D पृथ्वी ग्लोब'
-                : 'Global Street Map & Playable 3D Earth Globe'}
+                ? 'मानचित्र व 3D पृथ्वी ग्लोब'
+                : 'Global Map & 3D Earth Globe'}
             </h2>
           </div>
-          <p className="text-xs text-[#9FB0C7]">
-            {lang === 'hi'
-              ? 'अपने मोहल्ले या दुनिया के किसी भी देश को देखने के लिए मानचित्र स्क्रॉल करें, या 3D ग्लोब घुमाएं और क्लिक करें।'
-              : 'Scroll Google Maps down to any neighborhood worldwide, or spin Earth and click contrasting airshed hubs.'}
-          </p>
           <p className="text-xs font-medium text-[#E6EDF7] font-mono-tabular">
             {selectedLocation.name} · {selectedLocation.state} ({selectedLocation.latitude.toFixed(3)}°,{' '}
             {selectedLocation.longitude.toFixed(3)}°)
