@@ -117,6 +117,7 @@ export default function HourlyForecastChart({
                     key={point.timeIso}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
+                    onMouseEnter={() => setActiveIndex(idx)}
                     onFocus={() => setActiveIndex(idx)}
                     aria-label={`${point.hourLabel}: PM2.5 ${point.pm25} µg/m³, US AQI ${point.usAqi}, ${cpcb.labelEn}${clean ? ', Cleanest window' : ''}${worst ? ', Worst window' : ''}`}
                     className={`group flex flex-1 flex-col items-center justify-end h-full rounded-lg px-0.5 py-1 transition-colors ${
@@ -140,8 +141,8 @@ export default function HourlyForecastChart({
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <span className="mt-1.5 text-[10px] font-mono-tabular text-[#9FB0C7] whitespace-nowrap">
-                      {idx % 3 === 0 || clean || worst ? point.hourLabel.replace(' ', '') : ''}
+                    <span className="mt-1.5 h-3.5 text-[10px] font-mono-tabular text-[#9FB0C7] whitespace-nowrap">
+                      {idx % 3 === 0 ? point.hourLabel.replace(' ', '') : ''}
                     </span>
                   </button>
                 );
@@ -180,6 +181,7 @@ export default function HourlyForecastChart({
                 <th scope="col" className="px-3.5 py-2.5 font-semibold text-right">PM10 (µg/m³)</th>
                 <th scope="col" className="px-3.5 py-2.5 font-semibold text-right">US AQI</th>
                 <th scope="col" className="px-3.5 py-2.5 font-semibold">CPCB (Est.)</th>
+                <th scope="col" className="px-3.5 py-2.5 font-semibold text-right">Temp / Wind</th>
                 <th scope="col" className="px-3.5 py-2.5 font-semibold">Window</th>
               </tr>
             </thead>
@@ -204,6 +206,10 @@ export default function HourlyForecastChart({
                     </td>
                     <td className="px-3.5 py-2 text-[#9FB0C7]">
                       {lang === 'hi' ? cpcb.labelHi : cpcb.labelEn}
+                    </td>
+                    <td className="px-3.5 py-2 text-right font-mono-tabular text-[#9FB0C7]">
+                      {point.temperatureC !== null ? `${point.temperatureC}°C` : '—'}
+                      {point.windSpeedKmh !== null ? ` · ${point.windSpeedKmh} km/h` : ''}
                     </td>
                     <td className="px-3.5 py-2 text-[#9FB0C7]">
                       {clean ? 'Cleanest' : worst ? 'Worst' : '—'}

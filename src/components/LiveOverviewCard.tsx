@@ -321,23 +321,26 @@ export function LiveOverviewCard({
       note: 'Industrial & power-plant sulfur',
       ...getPollutantTone(snapshot.current.so2, 80),
     },
-    snapshot.current.dustUgM3 !== null && snapshot.current.dustUgM3 !== undefined
-      ? {
-          name: 'Dust',
-          value: snapshot.current.dustUgM3,
-          unit: 'µg/m³',
-          refMax: 100,
-          note: 'Windborne regional desert dust',
-          ...getPollutantTone(snapshot.current.dustUgM3, 100),
-        }
-      : {
-          name: 'CO',
-          value: snapshot.current.co,
-          unit: 'µg/m³',
-          refMax: 2000,
-          note: 'Incomplete fuel & biomass burning',
-          ...getPollutantTone(snapshot.current.co, 2000),
-        },
+    {
+      name: 'CO',
+      value: snapshot.current.co,
+      unit: 'µg/m³',
+      refMax: 2000,
+      note: 'Incomplete fuel & biomass burning',
+      ...getPollutantTone(snapshot.current.co, 2000),
+    },
+    ...(snapshot.current.dustUgM3 !== null && snapshot.current.dustUgM3 !== undefined
+      ? [
+          {
+            name: 'Dust',
+            value: snapshot.current.dustUgM3,
+            unit: 'µg/m³',
+            refMax: 100,
+            note: 'Windborne mineral dust',
+            ...getPollutantTone(snapshot.current.dustUgM3, 100),
+          },
+        ]
+      : []),
   ];
 
   const audienceOptions: Array<{ key: LifeStageAudience; labelEn: string; labelHi: string }> = [
@@ -360,18 +363,20 @@ export function LiveOverviewCard({
             <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
               01. {lang === 'hi' ? 'सत्यापित वर्तमान रीडिंग' : 'Current Air Reading'}
             </p>
+            <span aria-hidden="true" className="text-white/25">·</span>
             {snapshot.isStale ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300">
                 <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                 {lang === 'hi' ? 'पुरानी रीडिंग (कैश्ड)' : 'Older reading (cached)'}
               </span>
             ) : snapshot.fromCache ? (
-              <span className="rounded-md border border-white/15 bg-[#0C1322] px-2 py-0.5 text-[11px] font-medium text-[#9FB0C7]">
+              <span className="font-mono-tabular text-[11px] font-medium text-[#9FB0C7]">
                 {lang === 'hi' ? '5-मिनट कैश' : '5-min cache'}
               </span>
             ) : (
-              <span className="rounded-md border border-[#5DCAA5]/35 bg-[#1D9E75]/15 px-2 py-0.5 text-[11px] font-semibold text-[#5DCAA5]">
-                {lang === 'hi' ? 'लाइव वर्तमान रीडिंग' : 'Live Current Reading'}
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5DCAA5]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#5DCAA5]" aria-hidden="true" />
+                {lang === 'hi' ? 'लाइव रीडिंग' : 'Live Reading'}
               </span>
             )}
           </div>
@@ -515,12 +520,12 @@ export function LiveOverviewCard({
             <p className="text-xs font-bold uppercase tracking-wider text-[#38BDF8]">
               {t(lang, 'cpcbLabel')}
             </p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
               <CategoryBadge
                 categoryKey={snapshot.cpcb.categoryKey}
                 label={lang === 'hi' ? snapshot.cpcb.labelHi : snapshot.cpcb.labelEn}
               />
-              <span className="rounded-md border border-white/12 bg-[#0C1322] px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#9FB0C7]">
+              <span className="font-mono-tabular text-xs font-semibold text-[#9FB0C7]">
                 {snapshot.cpcb.aqiRange}
               </span>
             </div>
@@ -678,13 +683,13 @@ export function LiveOverviewCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 font-mono-tabular text-[11px] shrink-0">
-            <div className="rounded-lg border border-white/10 bg-[#142138] px-2.5 py-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-tabular text-[11px] shrink-0">
+            <div>
               <span className="text-[#9FB0C7]">EPA PM2.5 Check: </span>
               <strong className="text-[#E6EDF7]">{snapshot.verification.epaCalculatedUsAqi}</strong>
               <span className="text-[#9FB0C7]"> (Δ{snapshot.verification.usAqiDelta})</span>
             </div>
-            <div className="rounded-lg border border-white/10 bg-[#142138] px-2.5 py-1">
+            <div className="border-l border-white/15 pl-3">
               <span className="text-[#9FB0C7]">
                 {lang === 'hi' ? 'ग्राउंड सेंसर: ' : 'Ground Nodes: '}
               </span>
@@ -733,7 +738,11 @@ export function LiveOverviewCard({
         </div>
 
         {pollutantView === 'bento' ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div
+            className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${
+              pollutantCards.length >= 7 ? 'lg:grid-cols-7' : 'lg:grid-cols-6'
+            }`}
+          >
             {pollutantCards.map((item) => {
               const barPct =
                 item.value === null

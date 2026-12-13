@@ -723,6 +723,10 @@ export function InteractiveGlobe({
       selectedRef.current.longitude,
       0.0028
     );
+    prevCoordsRef.current = {
+      lat: selectedRef.current.latitude,
+      lng: selectedRef.current.longitude,
+    };
     globeGroup.add(activeGroup);
 
     // Geodesic arc connecting previous pin to newly selected city

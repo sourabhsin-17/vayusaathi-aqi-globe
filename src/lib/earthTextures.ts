@@ -167,11 +167,66 @@ const MAJOR_RIVER_PATHS: Array<{ widthPx: number; pts: Array<[number, number]> }
   { widthPx: 2.2, pts: [[9.5, 48.2], [16.4, 48.2], [20.5, 44.8], [28.8, 45.1]] },
 ];
 
+interface CachedEarthCanvases {
+  colorCanvas: HTMLCanvasElement;
+  normalCanvas: HTMLCanvasElement;
+  bumpCanvas: HTMLCanvasElement;
+  roughCanvas: HTMLCanvasElement;
+  nightCanvas: HTMLCanvasElement;
+  cloudCanvas: HTMLCanvasElement;
+  starCanvas: HTMLCanvasElement;
+}
+
+let cachedEarthCanvases: CachedEarthCanvases | null = null;
+
+function wrapEarthCanvasesAsTextures(
+  canvases: CachedEarthCanvases,
+  maxAnisotropy: number
+): EarthTextureBundle {
+  const colorMap = new THREE.CanvasTexture(canvases.colorCanvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.anisotropy = maxAnisotropy;
+
+  const normalMap = new THREE.CanvasTexture(canvases.normalCanvas);
+  normalMap.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(canvases.bumpCanvas);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(canvases.roughCanvas);
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  const nightLightsMap = new THREE.CanvasTexture(canvases.nightCanvas);
+  nightLightsMap.colorSpace = THREE.SRGBColorSpace;
+  nightLightsMap.anisotropy = maxAnisotropy;
+
+  const cloudMap = new THREE.CanvasTexture(canvases.cloudCanvas);
+  cloudMap.colorSpace = THREE.SRGBColorSpace;
+  cloudMap.anisotropy = maxAnisotropy;
+
+  const starSpriteMap = new THREE.CanvasTexture(canvases.starCanvas);
+  starSpriteMap.colorSpace = THREE.SRGBColorSpace;
+
+  return {
+    colorMap,
+    normalMap,
+    bumpMap,
+    roughnessMap,
+    nightLightsMap,
+    cloudMap,
+    starSpriteMap,
+  };
+}
+
 export function createRealisticEarthTextures(maxAnisotropy: number): EarthTextureBundle {
+  if (cachedEarthCanvases) {
+    return wrapEarthCanvasesAsTextures(cachedEarthCanvases, maxAnisotropy);
+  }
+
   const fullW = 2048;
   const fullH = 1024;
-  const synthW = 2048;
-  const synthH = 1024;
+  const synthW = 1536;
+  const synthH = 768;
 
   const topology = countries50mRaw as unknown as WorldAtlasTopology;
   const landGeo = feature(topology, topology.objects.land);
@@ -733,37 +788,15 @@ export function createRealisticEarthTextures(maxAnisotropy: number): EarthTextur
   stCtx.fillStyle = sg;
   stCtx.fillRect(0, 0, 64, 64);
 
-  const colorMap = new THREE.CanvasTexture(colorCanvas);
-  colorMap.colorSpace = THREE.SRGBColorSpace;
-  colorMap.anisotropy = maxAnisotropy;
-
-  const normalMap = new THREE.CanvasTexture(normalCanvas);
-  normalMap.anisotropy = maxAnisotropy;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.anisotropy = maxAnisotropy;
-
-  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
-  roughnessMap.anisotropy = maxAnisotropy;
-
-  const nightLightsMap = new THREE.CanvasTexture(nightCanvas);
-  nightLightsMap.colorSpace = THREE.SRGBColorSpace;
-  nightLightsMap.anisotropy = maxAnisotropy;
-
-  const cloudMap = new THREE.CanvasTexture(cloudCanvas);
-  cloudMap.colorSpace = THREE.SRGBColorSpace;
-  cloudMap.anisotropy = maxAnisotropy;
-
-  const starSpriteMap = new THREE.CanvasTexture(starCanvas);
-  starSpriteMap.colorSpace = THREE.SRGBColorSpace;
-
-  return {
-    colorMap,
-    normalMap,
-    bumpMap,
-    roughnessMap,
-    nightLightsMap,
-    cloudMap,
-    starSpriteMap,
+  cachedEarthCanvases = {
+    colorCanvas,
+    normalCanvas,
+    bumpCanvas,
+    roughCanvas,
+    nightCanvas,
+    cloudCanvas,
+    starCanvas,
   };
+
+  return wrapEarthCanvasesAsTextures(cachedEarthCanvases, maxAnisotropy);
 }

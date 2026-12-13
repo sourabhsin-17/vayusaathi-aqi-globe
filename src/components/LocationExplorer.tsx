@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Columns2, Compass, Globe2, LocateFixed, MapPin } from 'lucide-react';
 import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
 import {
@@ -46,6 +46,29 @@ export function LocationExplorer({
   const [mode, setMode] = useState<ExplorerMode>(defaultMode);
   const [isLocating, setIsLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [globeActivated, setGlobeActivated] = useState(() => defaultMode === 'globe');
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (globeActivated) return;
+    if (mode === 'globe' || typeof IntersectionObserver === 'undefined') {
+      setGlobeActivated(true);
+      return;
+    }
+    const el = sectionRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setGlobeActivated(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [globeActivated, mode]);
 
   const handleDetectGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -90,6 +113,7 @@ export function LocationExplorer({
 
   return (
     <section
+      ref={sectionRef}
       id="map-globe"
       aria-labelledby="map-globe-heading"
       className="obsidian-surface rounded-3xl p-5 sm:p-7"
@@ -247,24 +271,40 @@ export function LocationExplorer({
 
         {mode === 'split' || mode === 'globe' ? (
           <div className="min-w-0">
-            <ErrorBoundary>
-              <Suspense
-                fallback={
-                  <div className="flex h-[360px] sm:h-[460px] items-center justify-center rounded-xl border border-white/15 bg-[#070B12] text-xs font-medium text-[#9FB0C7]">
-                    {lang === 'hi' ? '3D ग्लोब लोड हो रहा है...' : 'Loading playable 3D Earth globe...'}
-                  </div>
-                }
-              >
-                <LazyInteractiveGlobe
-                  selectedLocation={selectedLocation}
-                  snapshot={snapshot}
-                  onSelectLocation={onSelectLocation}
-                  onDetectGps={handleDetectGps}
-                  isLocating={isLocating}
-                  lang={lang}
-                />
-              </Suspense>
-            </ErrorBoundary>
+            {globeActivated ? (
+              <ErrorBoundary>
+                <Suspense
+                  fallback={
+                    <div className="flex h-[360px] sm:h-[460px] items-center justify-center rounded-xl border border-white/15 bg-[#070B12] text-xs font-medium text-[#9FB0C7]">
+                      {lang === 'hi' ? '3D ग्लोब लोड हो रहा है...' : 'Loading playable 3D Earth globe...'}
+                    </div>
+                  }
+                >
+                  <LazyInteractiveGlobe
+                    selectedLocation={selectedLocation}
+                    snapshot={snapshot}
+                    onSelectLocation={onSelectLocation}
+                    onDetectGps={handleDetectGps}
+                    isLocating={isLocating}
+                    lang={lang}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            ) : (
+              <div className="flex h-[360px] sm:h-[460px] flex-col items-center justify-center gap-3 rounded-2xl border border-white/15 bg-[#02040d] p-6 text-center">
+                <Globe2 className="h-7 w-7 text-[#38BDF8]" aria-hidden="true" />
+                <p className="text-xs font-medium text-[#9FB0C7]">
+                  {lang === 'hi' ? '3D पृथ्वी ग्लोब तैयार हो रहा है...' : '3D Earth globe ready — scroll here or click below to launch'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setGlobeActivated(true)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0C1322] hover:bg-[#7DD3FC]"
+                >
+                  {lang === 'hi' ? '3D ग्लोब खोलें' : 'Launch 3D Globe'}
+                </button>
+              </div>
+            )}
           </div>
         ) : null}
       </div>

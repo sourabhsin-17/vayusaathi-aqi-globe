@@ -442,7 +442,6 @@ export default function App() {
 
   const handleCompleteSetup = () => {
     setView('dashboard');
-    void loadTelemetryAndAdvisory(profile, false);
   };
 
   return (

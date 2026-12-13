@@ -78,7 +78,7 @@ export function CityAqiDirectory({
     }
   };
 
-  const filteredCities = useMemo(() => {
+  const baseFilteredCities = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const list = ALL_MONITORED_CITIES.filter((city) => {
       if (scopeTab !== 'all' && city.countryGroup !== scopeTab) return false;
@@ -96,11 +96,15 @@ export function CityAqiDirectory({
         (city.capitalLabel ? city.capitalLabel.toLowerCase().includes(q) : false)
       );
     });
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [scopeTab, regionFilter, searchText]);
 
-    const sorted = [...list];
+  const filteredCities = useMemo(() => {
     if (sortMode === 'name') {
-      sorted.sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sortMode === 'aqi_desc') {
+      return baseFilteredCities;
+    }
+    const sorted = [...baseFilteredCities];
+    if (sortMode === 'aqi_desc') {
       sorted.sort((a, b) => {
         const ra = readingsById[a.id]?.usAqi ?? -1;
         const rb = readingsById[b.id]?.usAqi ?? -1;
@@ -114,7 +118,12 @@ export function CityAqiDirectory({
       });
     }
     return sorted;
-  }, [scopeTab, regionFilter, searchText, sortMode, readingsById]);
+  }, [baseFilteredCities, sortMode, readingsById]);
+
+  const loadedVisibleCount = useMemo(
+    () => baseFilteredCities.reduce((acc, c) => (readingsById[c.id] ? acc + 1 : acc), 0),
+    [baseFilteredCities, readingsById]
+  );
 
   const loadRegionStations = useCallback(
     async (citiesToLoad: MonitoredCityMeta[], forceRefresh = false) => {
@@ -136,6 +145,7 @@ export function CityAqiDirectory({
           setReadingsById((prev) => ({ ...prev, ...batch }));
         }
       } catch (err) {
+        citiesToLoad.forEach((c) => attemptedIdsRef.current.delete(c.id));
         if (controller.signal.aborted) return;
         setError(
           err instanceof Error
@@ -154,10 +164,10 @@ export function CityAqiDirectory({
   useEffect(() => {
     const targetList =
       regionFilter === 'ALL' && searchText.trim().length === 0
-        ? filteredCities.slice(0, 20)
+        ? baseFilteredCities.slice(0, 20)
         : regionFilter === 'CAPITALS'
-        ? filteredCities.slice(0, 36)
-        : filteredCities.slice(0, 24);
+        ? baseFilteredCities.slice(0, 36)
+        : baseFilteredCities.slice(0, 24);
 
     const missingCities = targetList.filter(
       (c) => !readingsById[c.id] && !attemptedIdsRef.current.has(c.id)
@@ -165,11 +175,11 @@ export function CityAqiDirectory({
     if (missingCities.length > 0) {
       void loadRegionStations(missingCities, false);
     }
-  }, [regionFilter, searchText, filteredCities, readingsById, loadRegionStations]);
+  }, [regionFilter, searchText, baseFilteredCities, readingsById, loadRegionStations]);
 
   const handleLoadAllVisible = () => {
-    filteredCities.forEach((c) => attemptedIdsRef.current.delete(c.id));
-    void loadRegionStations(filteredCities, true);
+    baseFilteredCities.forEach((c) => attemptedIdsRef.current.delete(c.id));
+    void loadRegionStations(baseFilteredCities, true);
   };
 
   const handleGlobalSearch = async () => {
@@ -241,6 +251,12 @@ export function CityAqiDirectory({
         <div className="space-y-1">
           <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
             02. {lang === 'hi' ? 'वैश्विक और भारतीय AQI नेटवर्क' : 'Global & India Airshed Directory'}
+            {filteredCities.length > 0 ? (
+              <span className="text-[#9FB0C7]">
+                {' '}
+                · {loadedVisibleCount}/{filteredCities.length} {lang === 'hi' ? 'लाइव' : 'live'}
+              </span>
+            ) : null}
           </p>
           <div className="flex items-center gap-2">
             <Radio className="h-5 w-5 text-[#38BDF8]" aria-hidden="true" />

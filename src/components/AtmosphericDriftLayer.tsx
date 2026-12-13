@@ -449,7 +449,7 @@ export function AtmosphericDriftLayer({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-50 h-full w-full select-none"
+      className="pointer-events-none fixed inset-0 z-[25] h-full w-full select-none"
     />
   );
 }

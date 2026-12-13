@@ -233,10 +233,10 @@ export function CityHeroCarousel({
           {/* Top Bar */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 p-5 sm:p-7">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-lg border border-white/15 bg-[#070B12]/80 px-2.5 py-1 font-mono-tabular font-semibold tracking-wide text-[#38BDF8] backdrop-blur-sm">
+              <span className="font-mono-tabular font-semibold tracking-wide text-[#38BDF8] drop-shadow">
                 {displayNetwork}
               </span>
-              <span className="text-[#E6EDF7]/90 font-medium drop-shadow">{displayLandmark}</span>
+              <span className="text-[#E6EDF7]/90 font-medium drop-shadow">· {displayLandmark}</span>
             </div>
 
             <div className="flex items-center gap-1.5">

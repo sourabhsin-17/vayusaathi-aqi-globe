@@ -15,7 +15,7 @@ import {
 } from './impactFormulas';
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
-const GEMINI_TIMEOUT_MS = 22000;
+const GEMINI_TIMEOUT_MS = 26000;
 
 export function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -336,7 +336,8 @@ STRICT RULES:
   }).
 5. Write ALL text values in ${langName}.
 6. Be honest about limitations: state that indoor plants have little effect on PM2.5, and cloth/surgical masks offer limited PM2.5 protection compared to well-fitted N95/FFP2.
-7. Return exact arrays: top3Actions (exactly 3 items), dailyPlanner (exactly 5 items for Morning, Commute, Afternoon, Evening, Night), sustainableAlternatives (3 items), familyProtection (4 items with groupKey values strictly: "children", "elderly", "outdoor_workers", "sensitive_respiratory").`;
+7. Keep every field crisp and concise (1 short plain-language sentence per field, no filler words).
+8. Return exact arrays: top3Actions (exactly 3 items), dailyPlanner (exactly 5 items for Morning, Commute, Afternoon, Evening, Night), sustainableAlternatives (3 items), familyProtection (4 items with groupKey values strictly: "children", "elderly", "outdoor_workers", "sensitive_respiratory").`;
 
   const promptPayload = {
     verifiedTelemetry: {

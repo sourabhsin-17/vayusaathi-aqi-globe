@@ -83,16 +83,16 @@ export function LiveGpsHealthBanner({
       <div className="obsidian-surface rounded-2xl border border-white/12 px-4 py-3.5 sm:px-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono-tabular uppercase tracking-wide ${
+                className={`inline-flex items-center gap-1.5 font-mono-tabular uppercase tracking-wide ${
                   gpsStatus === 'locked'
-                    ? 'border-[#5DCAA5]/45 bg-[#1D9E75]/18 text-[#5DCAA5]'
+                    ? 'text-[#5DCAA5]'
                     : gpsStatus === 'locating'
-                    ? 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-[#38BDF8]'
+                    ? 'text-[#38BDF8]'
                     : gpsStatus === 'denied' || gpsStatus === 'unavailable'
-                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                    : 'border-white/15 bg-[#0C1322] text-[#9FB0C7]'
+                    ? 'text-amber-300'
+                    : 'text-[#9FB0C7]'
                 }`}
               >
                 <LocateFixed
@@ -127,14 +127,14 @@ export function LiveGpsHealthBanner({
 
               {snapshot ? (
                 <span
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-tabular ${
+                  className={`inline-flex items-center gap-1 font-mono-tabular ${
                     snapshot.current.usAqi <= 50 && snapshot.cpcb.estimatedSubIndex <= 50
-                      ? 'border-[#5DCAA5]/40 bg-[#1D9E75]/15 text-[#5DCAA5]'
+                      ? 'text-[#5DCAA5]'
                       : snapshot.current.usAqi <= 100 && snapshot.cpcb.estimatedSubIndex <= 100
-                      ? 'border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[#38BDF8]'
+                      ? 'text-[#38BDF8]'
                       : snapshot.current.usAqi <= 150 && snapshot.cpcb.estimatedSubIndex <= 200
-                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                      : 'border-rose-400/45 bg-rose-500/18 text-rose-200'
+                      ? 'text-amber-300'
+                      : 'text-rose-300'
                   }`}
                 >
                   {snapshot.current.usAqi <= 100 && snapshot.cpcb.estimatedSubIndex <= 100 ? (
@@ -248,9 +248,9 @@ export function LiveGpsHealthBanner({
                 aria-hidden="true"
               />
               <div className="space-y-2 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span
-                    className={`rounded-md border px-2 py-0.5 font-mono-tabular text-[11px] font-bold uppercase tracking-wider ${warningColors.badge}`}
+                    className={`font-mono-tabular text-[11px] font-bold uppercase tracking-wider ${warningColors.icon}`}
                   >
                     {healthWarning.severity === 'critical'
                       ? isHi
@@ -269,11 +269,11 @@ export function LiveGpsHealthBanner({
                       : 'SENSITIVE GROUP NOTICE'}
                   </span>
                   <span className="font-mono-tabular text-xs font-semibold">
-                    US AQI {healthWarning.usAqi} · PM2.5 {healthWarning.pm25} µg/m³ ({healthWarning.whoMultiple}× WHO)
+                    · US AQI {healthWarning.usAqi} · PM2.5 {healthWarning.pm25} µg/m³ ({healthWarning.whoMultiple}× WHO)
                   </span>
                   {browserAlertSent ? (
-                    <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-medium">
-                      {isHi ? 'पुश चेतावनी भेजी गई' : 'Notification sent'}
+                    <span className="text-[11px] font-medium opacity-85">
+                      · {isHi ? 'पुश चेतावनी भेजी गई' : 'Notification sent'}
                     </span>
                   ) : null}
                 </div>

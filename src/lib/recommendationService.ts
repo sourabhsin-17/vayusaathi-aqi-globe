@@ -7,15 +7,18 @@ import type {
   HouseholdProfile,
 } from '../types/vayu';
 
-const API_TIMEOUT_MS = 16000;
+const ADVISORY_TIMEOUT_MS = 30000;
+const ASSISTANT_TIMEOUT_MS = 20000;
 
 async function postJsonSafe(
   url: string,
   payload: unknown,
-  externalSignal?: AbortSignal
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<Record<string, unknown>> {
   const controller = new AbortController();
   let timedOut = false;
+  const externalSignal = options?.signal;
+  const timeoutMs = options?.timeoutMs ?? ADVISORY_TIMEOUT_MS;
 
   const onExternalAbort = () => controller.abort(externalSignal?.reason);
   if (externalSignal) {
@@ -29,7 +32,7 @@ async function postJsonSafe(
   const timer = globalThis.setTimeout(() => {
     timedOut = true;
     controller.abort(new Error('Advisory request timed out'));
-  }, API_TIMEOUT_MS);
+  }, timeoutMs);
 
   try {
     const res = await fetch(url, {
@@ -91,7 +94,7 @@ export async function fetchPersonalizedAdvisory(
           })),
         },
       },
-      signal
+      { signal, timeoutMs: ADVISORY_TIMEOUT_MS }
     );
 
     const validated = aiAdvisorySchema.safeParse(data.advisory);
@@ -156,7 +159,8 @@ export async function askAssistantQuestion(
           usAqi: h.usAqi,
         })),
       },
-    });
+    },
+    { timeoutMs: ASSISTANT_TIMEOUT_MS });
 
     const validated = assistantReplySchema.safeParse(data.reply);
     if (!validated.success) {
