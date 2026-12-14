@@ -15,7 +15,37 @@ import {
 } from './impactFormulas';
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
-const GEMINI_TIMEOUT_MS = 26000;
+const GEMINI_TIMEOUT_MS = 45000;
+
+export function formatGeminiErrorMessage(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  if (!raw) return fallback;
+  if (
+    raw.includes('RESOURCE_EXHAUSTED') ||
+    raw.includes('"code":429') ||
+    /quota|rate.?limit/i.test(raw)
+  ) {
+    return 'AI rate limit reached; using rule-based guidance.';
+  }
+  if (raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: { message?: string } };
+      const msg = parsed?.error?.message;
+      if (typeof msg === 'string' && msg.trim()) {
+        return msg.split('\n')[0].slice(0, 140);
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return raw.split('\n')[0].slice(0, 160);
+}
+
+interface AdvisoryCacheEntry {
+  expiresAt: number;
+  advisory: unknown;
+}
+const advisoryCache = new Map<string, AdvisoryCacheEntry>();
 
 export function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -108,6 +138,8 @@ const advisoryResponseSchema = {
     summaryBanner: { type: Type.STRING },
     top3Actions: {
       type: Type.ARRAY,
+      minItems: '3',
+      maxItems: '3',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -127,6 +159,7 @@ const advisoryResponseSchema = {
     },
     dailyPlanner: {
       type: Type.ARRAY,
+      minItems: '5',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -146,6 +179,7 @@ const advisoryResponseSchema = {
     },
     sustainableAlternatives: {
       type: Type.ARRAY,
+      minItems: '3',
       items: {
         type: Type.OBJECT,
         properties: {
@@ -176,7 +210,7 @@ const advisoryResponseSchema = {
         ventilationHeadline: { type: Type.STRING },
         ventilationTiming: { type: Type.STRING },
         purifierCadrGuidance: { type: Type.STRING },
-        lowCostHacks: { type: Type.ARRAY, items: { type: Type.STRING } },
+        lowCostHacks: { type: Type.ARRAY, minItems: '2', items: { type: Type.STRING } },
         plantsHonestNote: { type: Type.STRING },
         why: { type: Type.STRING },
         when: { type: Type.STRING },
@@ -194,10 +228,15 @@ const advisoryResponseSchema = {
     },
     familyProtection: {
       type: Type.ARRAY,
+      minItems: '4',
       items: {
         type: Type.OBJECT,
         properties: {
-          groupKey: { type: Type.STRING },
+          groupKey: {
+            type: Type.STRING,
+            format: 'enum',
+            enum: ['children', 'elderly', 'outdoor_workers', 'sensitive_respiratory'],
+          },
           groupTitle: { type: Type.STRING },
           priorityLevel: { type: Type.STRING },
           guidance: { type: Type.STRING },
@@ -255,6 +294,27 @@ const assistantResponseSchema = {
     'generalGuidanceNote',
   ],
 };
+
+export function normalizeAdvisoryPayload(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const jsonParsed = { ...(raw as Record<string, unknown>) };
+  if (Array.isArray(jsonParsed.top3Actions) && jsonParsed.top3Actions.length > 3) {
+    jsonParsed.top3Actions = jsonParsed.top3Actions.slice(0, 3);
+  }
+  if (Array.isArray(jsonParsed.familyProtection)) {
+    const canonicalKeys = ['children', 'elderly', 'outdoor_workers', 'sensitive_respiratory'] as const;
+    jsonParsed.familyProtection = jsonParsed.familyProtection.map((item, idx) => {
+      if (!item || typeof item !== 'object') return item;
+      const rec = item as Record<string, unknown>;
+      const rawKey = String(rec.groupKey ?? '').toLowerCase().trim();
+      const mappedKey = canonicalKeys.includes(rawKey as (typeof canonicalKeys)[number])
+        ? rawKey
+        : canonicalKeys[idx % canonicalKeys.length];
+      return { ...rec, groupKey: mappedKey };
+    });
+  }
+  return jsonParsed;
+}
 
 export interface HandlerResult {
   status: number;
@@ -335,9 +395,9 @@ STRICT RULES:
       : `the selected city is ${snapshot.location.name}, ${snapshot.location.state}; use plain cost tiers like Free / Low cost / Moderate instead of ₹ and adapt transit/home tips naturally to this region`
   }).
 5. Write ALL text values in ${langName}.
-6. Be honest about limitations: state that indoor plants have little effect on PM2.5, and cloth/surgical masks offer limited PM2.5 protection compared to well-fitted N95/FFP2.
-7. Keep every field crisp and concise (1 short plain-language sentence per field, no filler words).
-8. Return exact arrays: top3Actions (exactly 3 items), dailyPlanner (exactly 5 items for Morning, Commute, Afternoon, Evening, Night), sustainableAlternatives (3 items), familyProtection (4 items with groupKey values strictly: "children", "elderly", "outdoor_workers", "sensitive_respiratory").`;
+6. State briefly that indoor plants have little effect on PM2.5 and cloth/surgical masks do not stop fine PM2.5.
+7. Ultra-concise copy ONLY: max 6–12 words per field, direct imperative actions, zero filler or textbook explanations.
+8. Return exact arrays: top3Actions (3 items), dailyPlanner (5 items: Morning, Commute, Afternoon, Evening, Night), sustainableAlternatives (3 items), familyProtection (4 items with groupKey values strictly: "children", "elderly", "outdoor_workers", "sensitive_respiratory").`;
 
   const promptPayload = {
     verifiedTelemetry: {
@@ -367,6 +427,30 @@ STRICT RULES:
     householdProfile: profile,
   };
 
+  const cacheKey = JSON.stringify({
+    lat: snapshot.location.latitude.toFixed(2),
+    lon: snapshot.location.longitude.toFixed(2),
+    aqi: Math.round(snapshot.current.usAqi / 10) * 10,
+    pm25: Math.round(snapshot.current.pm25 / 5) * 5,
+    lang: profile.language,
+    commute: profile.commuteMode,
+    purifier: profile.hasAirPurifier,
+    budget: profile.budget,
+    room: profile.roomSizeSqFt,
+    members: profile.members,
+  });
+  const cached = advisoryCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mode: 'ai',
+        advisory: cached.advisory,
+      },
+    };
+  }
+
   try {
     const response = await withTimeout(
       ai.models.generateContent({
@@ -388,11 +472,20 @@ STRICT RULES:
       throw new Error('Empty response from Gemini.');
     }
 
-    const jsonParsed = JSON.parse(rawText);
+    const cleanedText = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const jsonParsed = normalizeAdvisoryPayload(JSON.parse(cleanedText));
     const validated = aiAdvisorySchema.safeParse(jsonParsed);
     if (!validated.success) {
       throw new Error('Gemini output failed schema validation.');
     }
+
+    advisoryCache.set(cacheKey, {
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      advisory: validated.data,
+    });
 
     return {
       status: 200,
@@ -403,7 +496,7 @@ STRICT RULES:
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gemini request failed.';
+    const message = formatGeminiErrorMessage(err, 'Gemini request failed.');
     return {
       status: 502,
       body: {
@@ -480,7 +573,7 @@ SECURITY & GROUNDING RULES (NON-NEGOTIABLE):
 2. Stay strictly on-topic: urban air quality, outdoor timing, commuting, indoor air hacks, masks, and family protection.
 3. NEVER invent AQI or pollutant measurements. Cite ONLY the exact verified sourceName, observationTimestampIso, usAqi, cpcbLabel, and hourly forecast values supplied.
 4. NEVER state an indoor AQI number (there is no indoor sensor).
-5. Answer in ${langName}, tailored to the user's household profile and city (${snapshotSummary.cityName}), and include honest limitations and a "General guidance, not medical advice" note.`;
+5. Answer in ${langName} in 1–2 short, direct sentences tailored to ${snapshotSummary.cityName}, plus honest limits and "General guidance, not medical advice".`;
 
   try {
     const response = await withTimeout(
@@ -507,7 +600,11 @@ SECURITY & GROUNDING RULES (NON-NEGOTIABLE):
       throw new Error('Empty response from Gemini.');
     }
 
-    const jsonParsed = JSON.parse(rawText);
+    const cleanedText = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const jsonParsed = JSON.parse(cleanedText);
     const validated = assistantReplySchema.safeParse(jsonParsed);
     if (!validated.success) {
       throw new Error('Assistant output failed schema validation.');
@@ -529,7 +626,7 @@ SECURITY & GROUNDING RULES (NON-NEGOTIABLE):
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Assistant request failed.';
+    const message = formatGeminiErrorMessage(err, 'Assistant request failed.');
     return {
       status: 502,
       body: {

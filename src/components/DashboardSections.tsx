@@ -116,27 +116,27 @@ export function DashboardSections({
       <div
         role="status"
         aria-live="polite"
-        className={`rounded-2xl border px-4 py-3 text-xs ${
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
           mode === 'fallback'
             ? 'border-amber-400/35 bg-amber-500/12 text-amber-100'
             : 'border-[#5DCAA5]/35 bg-[#1D9E75]/15 text-[#E6EDF7]'
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-[#38BDF8]">
+        <p className="font-semibold text-[#E6EDF7]">
+          <span className="text-[#38BDF8] mr-2">
             {mode === 'fallback'
               ? lang === 'hi'
-                ? 'रूल-आधारित मोड'
-                : 'Rule-based mode'
+                ? 'रूल-आधारित'
+                : 'Rule-based'
               : lang === 'hi'
-              ? 'लाइव AI सलाह'
-              : 'Live AI advisory'}
+              ? 'लाइव AI'
+              : 'Live AI'}
           </span>
-          {mode === 'fallback' && fallbackReason ? (
-            <span className="text-[11px] text-amber-200/90">{fallbackReason}</span>
-          ) : null}
-        </div>
-        <p className="mt-1 text-sm font-semibold text-[#E6EDF7]">{advisory.summaryBanner}</p>
+          · {advisory.summaryBanner}
+        </p>
+        {mode === 'fallback' && fallbackReason ? (
+          <span className="text-[11px] text-amber-200/85">{fallbackReason}</span>
+        ) : null}
       </div>
 
       {/* SECTION 04: PRIORITY ACTIONS BENTO */}
@@ -202,34 +202,25 @@ export function DashboardSections({
             return (
               <article
                 key={slot.period}
-                className={`flex flex-col justify-between rounded-3xl border p-5 sm:p-6 ${theme.span} ${theme.bg}`}
+                className={`flex flex-col justify-between rounded-3xl border p-5 ${theme.span} ${theme.bg}`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${theme.eyebrow}`}>
-                      <Clock className="h-4 w-4" aria-hidden="true" />
+                    <div className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${theme.eyebrow}`}>
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{slot.period}</span>
                     </div>
                     <span className="font-mono-tabular text-xs font-semibold text-[#9FB0C7]">
                       {slot.timeWindow}
                     </span>
                   </div>
-                  <h3 className="mt-2 text-lg font-semibold leading-snug font-display text-[#E6EDF7]">
+                  <h3 className="mt-2 text-base font-semibold leading-snug font-display text-[#E6EDF7]">
                     {slot.headline}
                   </h3>
                 </div>
-
-                <ExplanationFields
-                  why={slot.why}
-                  when={slot.when}
-                  whoFor={slot.whoFor}
-                  effort={slot.effort}
-                  cost={slot.cost}
-                  expectedBenefit={slot.expectedBenefit}
-                  limitations={slot.limitations}
-                  lang={lang}
-                  variant={theme.variant}
-                />
+                <p className="mt-2.5 border-t border-white/10 pt-2 text-xs text-[#9FB0C7]">
+                  {slot.expectedBenefit}
+                </p>
               </article>
             );
           })}
@@ -257,20 +248,18 @@ export function DashboardSections({
             return (
               <article
                 key={alt.id}
-                className={`flex flex-col justify-between rounded-3xl border p-6 ${theme.bg}`}
+                className={`flex flex-col justify-between rounded-3xl border p-5 ${theme.bg}`}
               >
                 <div>
-                  <div className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider ${theme.eyebrow}`}>
-                    <Leaf className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{alt.formulaTitle}</span>
+                  <div className="flex items-center gap-2">
+                    <Leaf className={`h-4 w-4 shrink-0 ${theme.eyebrow}`} aria-hidden="true" />
+                    <h3 className="text-base font-semibold text-[#E6EDF7] font-display">{alt.title}</h3>
                   </div>
-                  <h3 className="mt-1.5 text-lg font-semibold text-[#E6EDF7] font-display">{alt.title}</h3>
-                  <p className="mt-1 text-sm text-[#9FB0C7]">{alt.actionSummary}</p>
 
                   <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                     <div className={`rounded-xl p-2.5 ${theme.metricBg}`}>
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9FB0C7]">
-                        {lang === 'hi' ? 'संपर्क में बदलाव' : 'Exposure change'}
+                        {lang === 'hi' ? 'संपर्क में बदलाव' : 'Exposure'}
                       </span>
                       <strong className="mt-0.5 block font-mono-tabular text-sm text-[#5DCAA5]">
                         {alt.exposureChangeText}
@@ -278,7 +267,7 @@ export function DashboardSections({
                     </div>
                     <div className={`rounded-xl p-2.5 ${theme.metricBg}`}>
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9FB0C7]">
-                        {lang === 'hi' ? 'CO2 बचत (अनुमान)' : 'CO2 saved (est.)'}
+                        {lang === 'hi' ? 'CO2 बचत' : 'CO2 saved'}
                       </span>
                       <strong className="mt-0.5 block font-mono-tabular text-sm text-[#38BDF8]">
                         {alt.co2SavedText}
@@ -329,37 +318,19 @@ export function DashboardSections({
               </span>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <h3 className="text-base font-semibold text-[#E6EDF7] font-display">
                 {advisory.indoorGuidance.ventilationHeadline}
               </h3>
-              <p className="text-sm text-[#9FB0C7] leading-relaxed">
-                {advisory.indoorGuidance.ventilationTiming}
+              <p className="text-xs text-[#9FB0C7] font-mono-tabular">
+                {advisory.indoorGuidance.purifierCadrGuidance}
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-[#0C1322]/80 p-4 space-y-1">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#38BDF8]">
-                  {lang === 'hi' ? 'HEPA CADR मार्गदर्शन' : 'Purifier & CADR Guide'}
-                </h4>
-                <p className="text-xs text-[#9FB0C7] leading-relaxed">
-                  {advisory.indoorGuidance.purifierCadrGuidance}
-                </p>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-2xl border border-[#5DCAA5]/25 bg-[#142138] p-4 text-xs text-[#E6EDF7]">
-                <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-[#5DCAA5]" aria-hidden="true" />
-                <p className="leading-relaxed text-[#9FB0C7]">{advisory.indoorGuidance.plantsHonestNote}</p>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#0C1322]/80 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#5DCAA5]">
-                  {lang === 'hi' ? 'कम लागत वाले प्रभावी घरेलू उपाय (टिक करें)' : 'Interactive Low-Cost Indoor Checklist'}
-                </h4>
-              </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0C1322]/80 p-4 space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#5DCAA5]">
+                {lang === 'hi' ? 'घरेलू उपाय (टिक करें)' : 'Indoor Checklist'}
+              </h4>
               <div className="space-y-1.5">
                 {advisory.indoorGuidance.lowCostHacks.map((hack, i) => {
                   const done = Boolean(checkedHacks[i]);
@@ -390,17 +361,10 @@ export function DashboardSections({
             </div>
           </div>
 
-          <ExplanationFields
-            why={advisory.indoorGuidance.why}
-            when={advisory.indoorGuidance.when}
-            whoFor={advisory.indoorGuidance.whoFor}
-            effort={advisory.indoorGuidance.effort}
-            cost={advisory.indoorGuidance.cost}
-            expectedBenefit={advisory.indoorGuidance.expectedBenefit}
-            limitations={advisory.indoorGuidance.limitations}
-            formulaDetail={advisory.indoorGuidance.formulaDetail}
-            lang={lang}
-          />
+          <div className="flex items-center gap-2 border-t border-white/10 pt-3 text-xs text-[#9FB0C7]">
+            <Sprout className="h-4 w-4 shrink-0 text-[#5DCAA5]" aria-hidden="true" />
+            <span>{advisory.indoorGuidance.plantsHonestNote}</span>
+          </div>
         </section>
 
         {/* Family Protection & Mask Guard (6 cols) */}
@@ -449,38 +413,28 @@ export function DashboardSections({
 
             {activeFamily ? (
               <div role="tabpanel" className="rounded-2xl border border-white/10 bg-[#0C1322]/80 p-5 space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-bold text-[#38BDF8]">{activeFamily.priorityLevel}</span>
-                  <span aria-hidden="true" className="text-[#9FB0C7]">·</span>
-                  <span className="text-[#9FB0C7]">{activeFamily.groupTitle}</span>
-                </div>
+                <p className="font-mono-tabular text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+                  {activeFamily.priorityLevel} · {activeFamily.when}
+                </p>
                 <p className="text-sm font-semibold text-[#E6EDF7] leading-relaxed">
                   {activeFamily.guidance}
                 </p>
-
-                <ExplanationFields
-                  why={activeFamily.whoFor}
-                  when={activeFamily.when}
-                  whoFor={activeFamily.whoFor}
-                  effort={activeFamily.effort}
-                  cost={activeFamily.cost}
-                  expectedBenefit={activeFamily.expectedBenefit}
-                  limitations={activeFamily.limitations}
-                  lang={lang}
-                />
+                <p className="text-xs text-[#9FB0C7]">
+                  {activeFamily.limitations}
+                </p>
               </div>
             ) : null}
           </div>
 
-          {/* Honest Mask Guidance in Deep Indigo Shield Banner */}
-          <div className="rounded-2xl border border-[#38BDF8]/30 bg-[#182947] p-5 text-[#E6EDF7] space-y-2">
+          {/* Concise Mask Guidance */}
+          <div className="rounded-2xl border border-[#38BDF8]/30 bg-[#182947] p-4 text-[#E6EDF7] space-y-1">
             <div className="flex items-center gap-2 text-sm font-bold text-[#5DCAA5]">
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{advisory.maskGuidance.recommendedType}</span>
             </div>
-            <p className="text-xs text-[#E6EDF7]/90 leading-relaxed">{advisory.maskGuidance.fitGuidance}</p>
-            <p className="text-[11px] font-medium text-amber-200">
-              {advisory.maskGuidance.clothAndSurgicalLimit}
+            <p className="text-xs text-[#E6EDF7]/90">
+              {advisory.maskGuidance.fitGuidance}{' '}
+              <span className="text-amber-200">{advisory.maskGuidance.clothAndSurgicalLimit}</span>
             </p>
           </div>
         </section>

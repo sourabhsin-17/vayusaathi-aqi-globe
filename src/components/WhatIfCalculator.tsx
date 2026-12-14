@@ -64,43 +64,43 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
         profile.commuteMode === 'metro'
           ? 'सप्ताह में 1–2 दिन घर से काम (WFH)'
           : 'आवागमन के लिए मेट्रो / बस चुनें',
-      hintEn: `${profile.oneWayDistanceKm} km one-way route`,
-      hintHi: `${profile.oneWayDistanceKm} किमी एक तरफ की दूरी`,
+      hintEn: `${profile.oneWayDistanceKm} km one-way`,
+      hintHi: `${profile.oneWayDistanceKm} किमी दूरी`,
     },
     {
       key: 'combineErrands',
       labelEn: 'Combine errands into one trip',
-      labelHi: 'बाहरी काम एक ही ट्रिप में जोड़ें',
-      hintEn: 'Avoids 3 extra local trips/week',
-      hintHi: 'सप्ताह में 3 अतिरिक्त ट्रिप बचते हैं',
+      labelHi: 'बाहरी काम एक ट्रिप में जोड़ें',
+      hintEn: '3 fewer trips/wk',
+      hintHi: '3 कम ट्रिप/सप्ताह',
     },
     {
       key: 'shiftOutdoorActivity',
-      labelEn: `Shift outdoor activity to ${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}`,
-      labelHi: `बाहरी गतिविधि ${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel} पर शिफ्ट करें`,
-      hintEn: `~${snapshot.cleanestWindow.avgPm25} vs ${snapshot.worstWindow.avgPm25} µg/m³ peak`,
-      hintHi: `~${snapshot.cleanestWindow.avgPm25} बनाम ${snapshot.worstWindow.avgPm25} µg/m³ पीक`,
+      labelEn: `Shift outdoor time to ${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel}`,
+      labelHi: `बाहरी समय ${snapshot.cleanestWindow.startLabel}–${snapshot.cleanestWindow.endLabel} पर रखें`,
+      hintEn: `${snapshot.cleanestWindow.avgPm25} vs ${snapshot.worstWindow.avgPm25} µg/m³`,
+      hintHi: `${snapshot.cleanestWindow.avgPm25} बनाम ${snapshot.worstWindow.avgPm25} µg/m³`,
     },
     {
       key: 'runPurifier',
-      labelEn: `Run HEPA purifier in closed ${profile.roomSizeSqFt} sq ft room`,
-      labelHi: `बंद ${profile.roomSizeSqFt} sq ft कमरे में HEPA प्यूरीफायर चलाएं`,
-      hintEn: 'Requires windows/doors closed',
-      hintHi: 'दरवाजे-खिड़कियां बंद रखना आवश्यक',
+      labelEn: `Run HEPA purifier (${profile.roomSizeSqFt} sq ft)`,
+      labelHi: `HEPA प्यूरीफायर (${profile.roomSizeSqFt} sq ft)`,
+      hintEn: 'Keep windows shut',
+      hintHi: 'खिड़कियां बंद रखें',
     },
     {
       key: 'wearN95Mask',
-      labelEn: 'Wear well-fitted N95 / FFP2 outdoors',
-      labelHi: 'बाहर सही फिटिंग वाला N95/FFP2 मास्क पहनें',
-      hintEn: 'Cloth/surgical masks excluded',
-      hintHi: 'कपड़े/सर्जिकल मास्क शामिल नहीं',
+      labelEn: 'Wear fitted N95 / FFP2 outdoors',
+      labelHi: 'बाहर फिटेड N95/FFP2 पहनें',
+      hintEn: 'Excludes cloth masks',
+      hintHi: 'कपड़े के मास्क नहीं',
     },
     {
       key: 'sealAndDampMop',
-      labelEn: 'Seal window gaps, damp mop & stop incense',
-      labelHi: 'दरारें सील करें, गीला पोंछा लगाएं और धुआं रोकें',
-      hintEn: 'Low/zero cost indoor source control',
-      hintHi: 'कम/निःशुल्क इनडोर उपाय',
+      labelEn: 'Seal gaps, damp mop & stop incense',
+      labelHi: 'दरारें सील, गीला पोंछा व धुआं बंद',
+      hintEn: 'No cost',
+      hintHi: 'निःशुल्क',
     },
   ];
 
@@ -156,28 +156,28 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9FB0C7] mr-1">
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-              <span>{isHi ? 'त्वरित प्रीसेट:' : 'Quick scenario presets:'}</span>
+              <span>{isHi ? 'प्रीसेट:' : 'Presets:'}</span>
             </span>
             <button
               type="button"
               onClick={() => applyPreset('zero_cost')}
               className="min-h-[32px] rounded-lg border border-white/12 bg-[#0C1322] px-3 py-1 text-xs font-semibold text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947] whitespace-nowrap"
             >
-              {isHi ? 'निःशुल्क पारिवारिक सुरक्षा' : 'Zero-Cost Family Habits'}
+              {isHi ? 'निःशुल्क आदतें' : 'Free Habits'}
             </button>
             <button
               type="button"
               onClick={() => applyPreset('commuter')}
               className="min-h-[32px] rounded-lg border border-white/12 bg-[#0C1322] px-3 py-1 text-xs font-semibold text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947] whitespace-nowrap"
             >
-              {isHi ? 'कम-उत्सर्जन सफर' : 'Low-Emission Commuter'}
+              {isHi ? 'सफर बदलाव' : 'Commute Shift'}
             </button>
             <button
               type="button"
               onClick={() => applyPreset('full_shield')}
               className="min-h-[32px] rounded-lg border border-white/12 bg-[#0C1322] px-3 py-1 text-xs font-semibold text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947] whitespace-nowrap"
             >
-              {isHi ? 'अधिकतम सुरक्षा स्टैक' : 'Maximum Clean-Air Stack'}
+              {isHi ? 'पूर्ण सुरक्षा' : 'Full Stack'}
             </button>
           </div>
 

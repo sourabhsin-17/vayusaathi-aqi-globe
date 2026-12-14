@@ -888,4 +888,37 @@ describe('Server API Handlers & Advisory Service Resilience', () => {
     expect(blocked.citedUsAqi).toBe(118);
     expect(fetchMock.mock.calls.length).toBe(callsBeforeInjection);
   });
+
+  it('normalizes extra top3Actions and non-canonical familyProtection groupKeys to pass aiAdvisorySchema', async () => {
+    const { normalizeAdvisoryPayload } = await import('../serverAiHandlers');
+    const snapshot = buildTestSnapshot('Delhi', 150, 220, 200);
+    const base = generateFallbackAdvisory(snapshot, SAMPLE_PERSONAS[0].profile);
+    const mutated = {
+      ...base,
+      top3Actions: [...base.top3Actions, { ...base.top3Actions[0], id: 'extra-action' }],
+      familyProtection: base.familyProtection.map((item, idx) => ({
+        ...item,
+        groupKey: idx === 0 ? 'kids' : idx === 1 ? 'ELDERLY' : item.groupKey,
+      })),
+    };
+
+    const normalized = normalizeAdvisoryPayload(mutated);
+    const validated = aiAdvisorySchema.safeParse(normalized);
+    expect(validated.success).toBe(true);
+    if (validated.success) {
+      expect(validated.data.top3Actions).toHaveLength(3);
+      expect(validated.data.familyProtection[0].groupKey).toBe('children');
+      expect(validated.data.familyProtection[1].groupKey).toBe('elderly');
+    }
+  });
+
+  it('condenses raw Gemini 429 quota JSON errors into a concise human-readable message', async () => {
+    const { formatGeminiErrorMessage } = await import('../serverAiHandlers');
+    const raw429 = new Error(
+      '{"error":{"code":429,"message":"You exceeded your current quota","status":"RESOURCE_EXHAUSTED"}}'
+    );
+    expect(formatGeminiErrorMessage(raw429, 'Fallback')).toBe(
+      'AI rate limit reached; using rule-based guidance.'
+    );
+  });
 });

@@ -91,8 +91,8 @@ export function generateFallbackAdvisory(
     profile.members.elderly60Plus || profile.members.respiratoryOrCardiacSensitive;
 
   const summaryBanner = hi
-    ? `${city} में वर्तमान US AQI ${usAqi} (PM2.5 ${pm25} µg/m³, CPCB अनुमानित श्रेणी: ${cpcbLabel}) है। सबसे साफ हवा ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³) और सबसे खराब ${worstWin} (~${snapshot.worstWindow.avgPm25} µg/m³) के बीच रहने का अनुमान है।`
-    : `${city} currently records US AQI ${usAqi} (PM2.5 ${pm25} µg/m³, estimated CPCB category: ${cpcbLabel}). Forecast indicates the cleanest window around ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³) and worst dispersion around ${worstWin} (~${snapshot.worstWindow.avgPm25} µg/m³).`;
+    ? `${city}: US AQI ${usAqi} · PM2.5 ${pm25} µg/m³ · सबसे साफ समय ${cleanWin}`
+    : `${city}: US AQI ${usAqi} · PM2.5 ${pm25} µg/m³ · Cleanest ${cleanWin}`;
 
   // Top 3 actions tailored dynamically to members, purifier, commute, and air level
   const top3Actions = [
@@ -106,28 +106,28 @@ export function generateFallbackAdvisory(
         ? `Shift kids' outdoor play to ${cleanWin} or keep play indoors`
         : `Schedule outdoor errands & walks during ${cleanWin}`,
       why: hi
-        ? `${worstWin} के दौरान PM2.5 ~${snapshot.worstWindow.avgPm25} µg/m³ तक पहुंचने का अनुमान है, जबकि ${cleanWin} में यह ~${snapshot.cleanestWindow.avgPm25} µg/m³ रहेगा।`
-        : `Forecast PM2.5 peaks near ${snapshot.worstWindow.avgPm25} µg/m³ around ${worstWin} but dips near ${snapshot.cleanestWindow.avgPm25} µg/m³ during ${cleanWin}.`,
+        ? `पीक PM2.5 ~${snapshot.worstWindow.avgPm25} µg/m³ (${worstWin}) बनाम ~${snapshot.cleanestWindow.avgPm25} µg/m³ (${cleanWin})।`
+        : `PM2.5 peaks near ${snapshot.worstWindow.avgPm25} µg/m³ (${worstWin}) vs ${snapshot.cleanestWindow.avgPm25} µg/m³ (${cleanWin}).`,
       when: isSevereOrVeryPoor
         ? hi
-          ? `आज कठोर व्यायाम घर के अंदर रखें; आवश्यक काम केवल ${cleanWin} में करें`
-          : `Keep vigorous play indoors today; brief essential outdoor time only at ${cleanWin}`
+          ? `अंदर रहें; जरूरी काम केवल ${cleanWin}`
+          : `Stay indoors; brief errands only at ${cleanWin}`
         : cleanWin,
       whoFor: hasKids
         ? hi
-          ? '12 वर्ष से कम के बच्चे, स्कूल जाने वाले बच्चे और पूरा परिवार'
-          : 'Children under 12, school-age kids & active adults'
+          ? 'बच्चे और सक्रिय वयस्क'
+          : 'Kids & active adults'
         : hi
-        ? 'परिवार के सभी सदस्य'
+        ? 'पूरा परिवार'
         : 'All household members',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
       expectedBenefit: hi
-        ? `सबसे खराब समय की तुलना में बाहरी PM2.5 संपर्क में लगभग ${activityShift.reductionPct}% कमी का अनुमान।`
-        : `Estimated ~${activityShift.reductionPct}% lower PM2.5 exposure compared to peak hours (estimate).`,
+        ? `पीक की तुलना में ~${activityShift.reductionPct}% कम PM2.5 संपर्क (अनुमान)`
+        : `~${activityShift.reductionPct}% lower PM2.5 vs peak hours (est.)`,
       limitations: hi
-        ? 'अनुमान प्रति घंटा मॉडल पूर्वानुमान पर आधारित है; स्थानीय सड़क धुआं अधिक हो सकता है।'
-        : 'Based on hourly regional model forecast; localized roadside smoke or construction dust may still spike.',
+        ? 'सड़क का स्थानीय धुआं अधिक हो सकता है।'
+        : 'Local roadside smoke may still spike.',
       formulaSummary: activityShift.formulaDetail,
     },
     profile.hasAirPurifier
@@ -135,280 +135,270 @@ export function generateFallbackAdvisory(
           id: 'top-purifier-optimize',
           title: hi
             ? `बंद कमरे (${profile.roomSizeSqFt} sq ft) में HEPA प्यूरीफायर चलाएं`
-            : `Run HEPA purifier in a sealed ${profile.roomSizeSqFt} sq ft room`,
+            : `Run HEPA purifier in closed ${profile.roomSizeSqFt} sq ft room`,
           why: hi
-            ? `बाहरी PM2.5 ${pm25} µg/m³ है। दरवाजे-खिड़कियां बंद रखकर ${cadr.recommendedCadrM3Hr} m³/hr CADR वाला प्यूरीफायर घर के अंदर धुआं घटाता है।`
-            : `Outdoor PM2.5 is ${pm25} µg/m³. Closing gaps and running a purifier sized near ${cadr.recommendedCadrM3Hr} m³/hr CADR lowers indoor particle buildup.`,
-          when: hi ? `${worstWin} और रात के समय लगातार` : `Continuously during ${worstWin} and overnight sleep`,
+            ? `बाहरी PM2.5 ${pm25} µg/m³ है; ${cadr.recommendedCadrM3Hr} m³/hr CADR बंद कमरे में कण घटाता है।`
+            : `Outdoor PM2.5 is ${pm25} µg/m³; ${cadr.recommendedCadrM3Hr} m³/hr CADR clears sealed indoor air.`,
+          when: hi ? `${worstWin} और रात भर` : `${worstWin} and overnight`,
           whoFor: hasElderlyOrSensitive
             ? hi
-              ? '60+ वरिष्ठ नागरिक व श्वसन-संवेदनशील सदस्य'
-              : 'Elderly 60+ and respiratory/cardiac-sensitive members'
+              ? '60+ बुजुर्ग व संवेदनशील सदस्य'
+              : 'Seniors 60+ & sensitive members'
             : hi
-            ? 'पूरा परिवार (मुख्य शयनकक्ष)'
-            : 'Whole household (primary sleeping room)',
+            ? 'पूरा परिवार (शयनकक्ष)'
+            : 'Whole household (bedroom)',
           effort: hi ? 'कम' : 'Low',
           cost: costPurifierPower,
           expectedBenefit: hi
-            ? 'बंद कमरे में इनडोर PM2.5 में ~45–55% कमी का अनुमान।'
-            : 'Estimated ~45–55% lower indoor PM2.5 in the treated room when windows remain sealed.',
+            ? 'बंद कमरे में ~45–55% कम इनडोर PM2.5 (अनुमान)'
+            : '~45–55% lower indoor PM2.5 in sealed room (est.)',
           limitations: hi
-            ? 'दरवाजे खुले रहने या रसोई के धुएं/अगरबत्ती से लाभ तेजी से घटता है; प्री-फ़िल्टर हर हफ्ते साफ करें।'
-            : 'Benefit drops sharply if doors/windows stay open or indoor smoke (incense/frying) is present; clean pre-filter weekly.',
+            ? 'खुली खिड़की या रसोई/अगरबत्ती के धुएं से असर घटता है।'
+            : 'Effectiveness drops if windows open or smoke is lit indoors.',
           formulaSummary: cadr.formulaDetail,
         }
       : {
           id: 'top-indoor-seal-mop',
           title: hi
-            ? 'खिड़की की दरारें सील करें, गीला पोंछा लगाएं और धुआं बंद करें'
-            : 'Seal window gaps, damp mop & stop indoor smoke sources',
+            ? 'दरारें सील करें, गीला पोंछा लगाएं व धुआं रोकें'
+            : 'Seal window gaps, damp mop & stop indoor smoke',
           why: hi
-            ? `${profile.homeType === 'ground_roadside' ? 'सड़क के पास निचले तल पर' : 'घर के अंदर'} बाहर की धूल व धुआं दरारों से आता है और सूखी झाड़ू से फिर हवा में उड़ता है।`
-            : `At ${pm25} µg/m³ ambient PM2.5 (${profile.homeType.replace('_', ' ')}), outdoor haze infiltrates through gaps and dry sweeping resuspends settled dust.`,
-          when: hi ? 'सुबह-शाम पोंछा; धुआं/मोमबत्ती व कॉइल पूरी तरह बंद' : 'Damp mop morning/evening; avoid indoor smoke, scented candles & incense',
-          whoFor: hi ? 'घर के सभी सदस्य (विशेषकर बच्चे व बुजुर्ग)' : 'Entire household, especially children & seniors',
+            ? `बाहरी धुंध (${pm25} µg/m³) दरारों से अंदर आती है और सूखी झाड़ू से धूल उड़ती है।`
+            : `Outdoor haze (${pm25} µg/m³) seeps through gaps; dry sweeping resuspends dust.`,
+          when: hi ? 'सुबह-शाम गीला पोंछा; अगरबत्ती/कॉइल बंद' : 'Damp mop daily; avoid incense & coils',
+          whoFor: hi ? 'पूरा परिवार' : 'Entire household',
           effort: hi ? 'कम–मध्यम' : 'Low–Medium',
           cost: costSeal,
           expectedBenefit: hi
-            ? 'इनडोर कण जमाव में ~12–20% कमी का अनुमान।'
-            : 'Estimated ~12–20% reduction in indoor particle buildup and resuspension.',
+            ? 'इनडोर कणों में ~12–20% कमी (अनुमान)'
+            : '~12–20% lower indoor particle buildup (est.)',
           limitations: hi
-            ? 'बिना HEPA फ़िल्टर के यह बहुत गंभीर स्मॉग (Severe) में पर्याप्त नहीं होता।'
-            : 'Without a HEPA purifier, sealing alone cannot remove very fine PM2.5 during Severe episodes.',
+            ? 'गंभीर स्मॉग में HEPA की जरूरत होती है।'
+            : 'Cannot replace HEPA filtration during Severe haze.',
         },
     profile.commuteMode !== 'wfh'
       ? {
           id: 'top-commute-protect',
           title: hi
-            ? `${profile.commuteMode === 'two_wheeler' ? 'टू-व्हीलर पर' : 'सफर में'} फिटेड N95/FFP2 पहनें व संभव हो तो मेट्रो/रेल चुनें`
+            ? 'सफर में फिटेड N95/FFP2 पहनें व मेट्रो/रेल चुनें'
             : profile.commuteMode === 'car'
-            ? `Switch ${profile.oneWayDistanceKm} km car commute to Metro/rail or carpool`
-            : `Wear a sealed N95/FFP2 during ${formatHour(profile.morningLeaveHour)} commute`,
+            ? `Shift ${profile.oneWayDistanceKm} km car commute to Metro or carpool`
+            : `Wear fitted N95/FFP2 during ${formatHour(profile.morningLeaveHour)} commute`,
           why: hi
-            ? `आपका सफर ${formatHour(profile.morningLeaveHour)} और ${formatHour(profile.eveningReturnHour)} पर होता है जब सड़क पर PM2.5 अधिक रहता है।`
-            : `Your ${formatHour(profile.morningLeaveHour)} / ${formatHour(profile.eveningReturnHour)} commute intersects urban traffic corridors where roadside PM2.5 exceeds background levels.`,
+            ? `${formatHour(profile.morningLeaveHour)} / ${formatHour(profile.eveningReturnHour)} में सड़क का PM2.5 अधिक रहता है।`
+            : `Roadside exhaust spikes during ${formatHour(profile.morningLeaveHour)} & ${formatHour(profile.eveningReturnHour)}.`,
           when: hi
-            ? `${formatHour(profile.morningLeaveHour)} और ${formatHour(profile.eveningReturnHour)} के सफर के दौरान`
-            : `During ${formatHour(profile.morningLeaveHour)} departure & ${formatHour(profile.eveningReturnHour)} return`,
-          whoFor: hi ? 'दैनिक यात्री व बाहर काम करने वाले सदस्य' : 'Commuters and outdoor workers',
+            ? `${formatHour(profile.morningLeaveHour)} व ${formatHour(profile.eveningReturnHour)}`
+            : `${formatHour(profile.morningLeaveHour)} & ${formatHour(profile.eveningReturnHour)}`,
+          whoFor: hi ? 'दैनिक यात्री' : 'Commuters & field workers',
           effort: hi ? 'मध्यम' : 'Medium',
           cost: costMask,
           expectedBenefit: hi
-            ? `N95 से सड़क PM2.5 में ~80%+ छनन; मेट्रो से कार की तुलना में ${commuteImpact.co2SavedPerTripKg} kg CO2/ट्रिप बचत का अनुमान।`
-            : `Fitted N95 filters ~80%+ PM2.5; shifting from car saves ~${commuteImpact.co2SavedPerTripKg} kg CO2e/trip (estimate).`,
+            ? `N95 ~80%+ कण रोकता है; कार से बदलने पर ~${commuteImpact.co2SavedPerTripKg} kg CO2/ट्रिप बचत।`
+            : `N95 filters ~80%+ PM2.5; shifting from car saves ~${commuteImpact.co2SavedPerTripKg} kg CO2e/trip.`,
           limitations: hi
-            ? 'कपड़े या सर्जिकल मास्क PM2.5 से बहुत कम सुरक्षा देते हैं; दाढ़ी या ढीली नाक क्लिप से रिसाव होता है।'
-            : 'Cloth and surgical masks offer minimal PM2.5 protection; facial hair or loose nose bridges cause leakage.',
+            ? 'कपड़े/सर्जिकल मास्क PM2.5 नहीं रोकते।'
+            : 'Cloth and surgical masks leak fine PM2.5.',
           formulaSummary: commuteImpact.formulaDetail,
         }
       : {
           id: 'top-mask-sensitive',
           title: hi
-            ? 'बाहर निकलते समय सही फिटिंग वाला N95/FFP2 मास्क अनिवार्य रखें'
-            : 'Use fitted N95/FFP2 masks for any essential outdoor trips',
+            ? 'बाहर जाने पर फिटेड N95/FFP2 पहनें'
+            : 'Wear fitted N95/FFP2 for essential outdoor trips',
           why: hi
-            ? `वर्तमान US AQI ${usAqi} पर संवेदनशील लोगों के लिए अनफ़िल्टर्ड हवा हानिकारक हो सकती है।`
-            : `At US AQI ${usAqi}, short unfiltered errands still expose sensitive airways to high PM2.5 peaks.`,
-          when: hi ? `${isPoorOrWorse ? 'पूरे दिन बाहर निकलने पर' : 'भीड़-भाड़ या पीक समय में बाहर जाने पर'}` : 'Whenever stepping outside during Poor–Severe hours',
+            ? `US AQI ${usAqi} पर अनफ़िल्टर्ड हवा संवेदनशील लोगों के लिए हानिकारक है।`
+            : `At US AQI ${usAqi}, brief unfiltered trips expose sensitive airways.`,
+          when: hi ? 'भीड़-भाड़ या पीक घंटों में' : 'When outside during Poor–Severe hours',
           whoFor: hasElderlyOrSensitive
             ? hi
-              ? 'बुजुर्ग और अस्थमा/हृदय संवेदनशील सदस्य'
-              : 'Seniors 60+ & asthma/cardiac-sensitive members'
+              ? 'बुजुर्ग व संवेदनशील सदस्य'
+              : 'Seniors 60+ & sensitive members'
             : hi
-            ? 'बाहर जाने वाले सभी सदस्य'
-            : 'All adults stepping outdoors',
+            ? 'बाहर जाने वाले वयस्क'
+            : 'Adults stepping outside',
           effort: hi ? 'कम' : 'Low',
           cost: costMask,
           expectedBenefit: hi
-            ? 'बाहरी सांस में जाने वाले PM2.5 में ~80–90% कमी (सही सील होने पर)।'
-            : 'Estimated ~80–90% filtration of inhaled PM2.5 outdoors when sealed tightly.',
+            ? '~80–90% कण छनन (सही सील पर)'
+            : '~80–90% PM2.5 filtration when sealed',
           limitations: hi
-            ? 'सांस लेने में कठिनाई वाले रोगियों को डॉक्टर की सलाह से N95 चुनना चाहिए।'
-            : 'Anyone with severe lung/heart disease experiencing discomfort in a tight respirator should consult a clinician.',
+            ? 'सांस की गंभीर समस्या में डॉक्टर से पूछें।'
+            : 'Check with a clinician if tight masks cause discomfort.',
         },
   ];
 
   const dailyPlanner = [
     {
-      period: hi ? 'सुबह (Morning)' : 'Morning',
+      period: hi ? 'सुबह' : 'Morning',
       timeWindow: '6:00 AM – 9:30 AM',
       headline: isPoorOrWorse
         ? hi
-          ? 'सुबह की सैर घर के अंदर रखें और खिड़कियां बंद रखें'
-          : 'Move morning walk indoors; keep windows closed'
+          ? 'सुबह की सैर अंदर रखें; खिड़कियां बंद रखें'
+          : 'Keep morning walk indoors; windows closed'
         : hi
-        ? 'हल्की गतिविधि बाहर ठीक है, भारी ट्रैफिक सड़कों से बचें'
-        : 'Light outdoor walk acceptable away from busy intersections',
-      why: hi
-        ? `सुबह ठंडी हवा${snapshot.weather.windSpeedKmh !== null ? ` व कम हवा गति (${snapshot.weather.windSpeedKmh} km/h)` : ''} जमीन के पास धुआं रोकती है।`
-        : `Morning thermal inversion${snapshot.weather.windSpeedKmh !== null ? ` and ${snapshot.weather.windSpeedKmh} km/h wind` : ''} often trap ground-level PM2.5 near ${pm25} µg/m³.`,
+        ? 'हल्की सैर ठीक है, मुख्य सड़कों से बचें'
+        : 'Light walk fine away from busy roads',
+      why: hi ? 'सुबह जमीन के पास धुआं जमा रहता है।' : 'Morning cool air traps PM2.5 near ground.',
       when: '6:00 AM – 9:30 AM',
       whoFor: hasElderlyOrSensitive
         ? hi
-          ? 'विशेषकर 60+ बुजुर्ग और अस्थमा/हृदय रोगी'
-          : 'Seniors 60+ & respiratory/cardiac-sensitive members'
+          ? 'बुजुर्ग 60+ व संवेदनशील'
+          : 'Seniors 60+ & sensitive'
         : hi
         ? 'पूरा परिवार'
-        : 'All household members',
+        : 'All members',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
-      expectedBenefit: hi ? 'सुबह के पीक प्रदूषण के दौरान गहरी सांस से बचाव।' : 'Avoids elevated morning inhalation during low mixing height.',
-      limitations: hi ? 'स्थानीय पार्क में भी सुबह का कोहरा और धुआं हो सकता है।' : 'Neighborhood parks can still accumulate trapped morning haze.',
+      expectedBenefit: hi ? 'सुबह के पीक धुएं से बचाव।' : 'Avoids elevated morning haze.',
+      limitations: hi ? 'पार्क में भी सुबह धुआं हो सकता है।' : 'Parks can still hold morning haze.',
     },
     {
-      period: hi ? 'सफर (Commute)' : 'Commute',
+      period: hi ? 'सफर' : 'Commute',
       timeWindow: `${formatHour(profile.morningLeaveHour)} & ${formatHour(profile.eveningReturnHour)}`,
       headline:
         profile.commuteMode === 'wfh'
           ? hi
-            ? 'घर से काम जारी रखें; छोटे काम एक ही ट्रिप में जोड़ें'
-            : 'Continue WFH; batch local errands into one mid-day trip'
+            ? 'WFH जारी रखें; काम एक ट्रिप में जोड़ें'
+            : 'WFH; batch errands into one mid-day trip'
           : hi
-          ? `${profile.commuteMode === 'car' ? 'कार में रीसर्क्युलेशन ऑन रखें या मेट्रो चुनें' : 'मेट्रो/बंद बस और N95 मास्क का उपयोग करें'}`
+          ? `${profile.commuteMode === 'car' ? 'कार रीसर्क्युलेशन ऑन रखें या मेट्रो लें' : 'मेट्रो/बंद बस और N95 पहनें'}`
           : profile.commuteMode === 'car'
-          ? 'Use AC recirculation mode or switch to Metro/carpool'
+          ? 'Use AC recirculation or switch to Metro/carpool'
           : 'Wear fitted N95/FFP2; prefer Metro/enclosed transit',
-      why: hi
-        ? `सड़क पर वाहन का धुआं सामान्य AQI से अधिक होता है; दूरी ${profile.oneWayDistanceKm} km है।`
-        : `Roadside exhaust concentrations spike above city background across your ${profile.oneWayDistanceKm} km route.`,
+      why: hi ? `${profile.oneWayDistanceKm} किमी सफर में सड़क का धुआं अधिक है।` : `Exhaust peaks along ${profile.oneWayDistanceKm} km traffic route.`,
       when: `${formatHour(profile.morningLeaveHour)} & ${formatHour(profile.eveningReturnHour)}`,
-      whoFor: hi ? 'कामकाजी व स्कूल जाने वाले सदस्य' : 'Commuters & school travelers',
+      whoFor: hi ? 'यात्री व छात्र' : 'Commuters & students',
       effort: hi ? 'कम–मध्यम' : 'Low–Medium',
-      cost: hi ? 'सामान्य किराया / N95' : 'Transit fare / N95 cost',
+      cost: hi ? 'किराया / N95' : 'Transit / N95',
       expectedBenefit: hi
-        ? `मेट्रो/कारपूल से उत्सर्जन में ~${commuteImpact.co2SavedPerTripKg} kg CO2/ट्रिप तक की बचत।`
-        : `Estimated ~${commuteImpact.co2SavedPerTripKg} kg CO2 saved/trip when replacing solo car travel.`,
-      limitations: hi ? 'भीड़-भाड़ वाले स्टेशन पैदल हिस्से में N95 मास्क फिर भी जरूरी है।' : 'Last-mile walking segments still require N95 protection.',
+        ? `~${commuteImpact.co2SavedPerTripKg} kg CO2/ट्रिप बचत (अनुमान)`
+        : `~${commuteImpact.co2SavedPerTripKg} kg CO2/trip saved vs solo car`,
+      limitations: hi ? 'स्टेशन पैदल हिस्से में N95 पहनें।' : 'Keep N95 on while walking outdoors.',
     },
     {
-      period: hi ? 'दोपहर (Afternoon)' : 'Afternoon',
+      period: hi ? 'दोपहर' : 'Afternoon',
       timeWindow: cleanWin,
       headline: hi
-        ? `सबसे साफ समय (${cleanWin}): 15–20 मिनट वेंटिलेशन व जरूरी बाहरी काम`
-        : `Cleanest window (${cleanWin}): brief 15–20 min ventilation & errands`,
-      why: hi
-        ? `दोपहर की धूप से हवा फैलती है और PM2.5 ~${snapshot.cleanestWindow.avgPm25} µg/m³ तक गिरने का अनुमान है।`
-        : `Daytime mixing lowers forecast PM2.5 to ~${snapshot.cleanestWindow.avgPm25} µg/m³ during ${cleanWin}.`,
+        ? `साफ समय (${cleanWin}): 15 मिनट हवा बदलें व काम निपटाएं`
+        : `Cleanest window (${cleanWin}): 15 min air exchange & errands`,
+      why: hi ? `धूप से PM2.5 ~${snapshot.cleanestWindow.avgPm25} µg/m³ तक गिरता है।` : `Daytime mixing drops PM2.5 near ${snapshot.cleanestWindow.avgPm25} µg/m³.`,
       when: cleanWin,
       whoFor: hasKids
         ? hi
-          ? 'बच्चों के संक्षिप्त आउटडोर समय व घर की हवा बदलने के लिए'
-          : 'Brief supervised kids outdoor break & home air exchange'
+          ? 'बच्चों का संक्षिप्त समय व वेंटिलेशन'
+          : 'Brief kids break & home airing'
         : hi
         ? 'पूरा परिवार'
-        : 'All household members',
+        : 'All members',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
       expectedBenefit: hi
-        ? `पीक समय की तुलना में ~${activityShift.reductionPct}% कम बाहरी PM2.5 स्तर।`
-        : `~${activityShift.reductionPct}% lower ambient PM2.5 than worst forecast window (estimate).`,
-      limitations: hi ? 'अगर US AQI > 200 रहे तो खिड़की केवल 10 मिनट खोलें या बंद रखें।' : 'If US AQI stays above 200, keep outdoor time brief and monitor haze visually.',
+        ? `पीक से ~${activityShift.reductionPct}% कम बाहरी PM2.5`
+        : `~${activityShift.reductionPct}% lower PM2.5 than worst window`,
+      limitations: hi ? 'US AQI > 200 हो तो खिड़की न खोलें।' : 'Keep brief if US AQI stays above 200.',
     },
     {
-      period: hi ? 'शाम (Evening)' : 'Evening',
+      period: hi ? 'शाम' : 'Evening',
       timeWindow: worstWin,
       headline: hi
         ? `पीक धुंध (${worstWin}): खिड़कियां बंद करें, बाहर व्यायाम न करें`
-        : `Peak smog window (${worstWin}): close windows, move activity indoors`,
-      why: hi
-        ? `शाम को ट्रैफिक, रसोई/हीटिंग धुआं और तापमान गिरावट से PM2.5 ~${snapshot.worstWindow.avgPm25} µg/m³ तक बढ़ता है।`
-        : `Evening traffic and cooling boundary layer push forecast PM2.5 toward ~${snapshot.worstWindow.avgPm25} µg/m³.`,
+        : `Peak smog (${worstWin}): shut windows, stay indoors`,
+      why: hi ? `ट्रैफिक व ठंड से PM2.5 ~${snapshot.worstWindow.avgPm25} µg/m³ तक बढ़ता है।` : `Traffic & cooling trap PM2.5 near ${snapshot.worstWindow.avgPm25} µg/m³.`,
       when: worstWin,
-      whoFor: hi ? 'सभी सदस्य, विशेषकर बच्चे व बुजुर्ग' : 'Everyone, especially children & seniors',
+      whoFor: hi ? 'सभी सदस्य' : 'Everyone, especially kids & seniors',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
-      expectedBenefit: hi ? 'दिन के सबसे विषैले 2 घंटों से सीधी सुरक्षा।' : 'Avoids peak evening inhalation dose.',
-      limitations: hi ? 'रसोई में खाना पकाते समय चिमनी/एग्जॉस्ट चलाना जरूरी है।' : 'Keep kitchen exhaust running while cooking so indoor PM does not accumulate.',
+      expectedBenefit: hi ? 'सबसे प्रदूषित समय से बचाव।' : 'Avoids peak evening inhalation.',
+      limitations: hi ? 'खाना पकाते समय चिमनी/एग्जॉस्ट चलाएं।' : 'Run kitchen exhaust while cooking.',
     },
     {
-      period: hi ? 'रात (Night)' : 'Night',
+      period: hi ? 'रात' : 'Night',
       timeWindow: '9:30 PM – 6:00 AM',
       headline: profile.hasAirPurifier
         ? hi
-          ? 'शयनकक्ष बंद करके प्यूरीफायर स्लीप/मीडियम मोड पर चलाएं'
-          : 'Run bedroom HEPA purifier on steady medium/sleep mode'
+          ? 'कमरा बंद कर प्यूरीफायर स्लीप मोड पर चलाएं'
+          : 'Run bedroom HEPA purifier on sleep/medium mode'
         : hi
-        ? 'सोने से पहले गीला कपड़ा दरवाजे की निचली दरार पर रखें; अगरबत्ती/कॉइल न जलाएं'
-        : 'Block under-door drafts; avoid mosquito coils/incense overnight',
-      why: hi
-        ? 'हम 7–8 घंटे शयनकक्ष में बिताते हैं; रात में बिना हवा के बाहर का धुआं अंदर जमा रह सकता है।'
-        : '7–8 hours of overnight breathing makes bedroom air quality the largest contributor to daily inhaled dose.',
+        ? 'दरवाजे की दरार बंद करें; अगरबत्ती/कॉइल न जलाएं'
+        : 'Seal under-door gaps; avoid coils or incense overnight',
+      why: hi ? '7–8 घंटे नींद के दौरान कमरे की हवा साफ रखना अहम है।' : '7–8 hours overnight makes bedroom air key.',
       when: '9:30 PM – 6:00 AM',
       whoFor: hi ? 'पूरा परिवार' : 'Entire household',
       effort: hi ? 'कम' : 'Low',
       cost: profile.hasAirPurifier ? costPurifierPower : costFree,
-      expectedBenefit: hi ? 'रात भर स्वच्छ श्वसन वातावरण और बेहतर नींद।' : 'Lowers overnight cumulative exposure during calm winds.',
-      limitations: hi ? 'पूरी तरह सील कमरे में सुबह 10 मिनट ताजी हवा (साफ विंडो में) जरूरी है ताकि CO2 न बढ़े।' : 'Crack a window briefly in the cleanest afternoon window to prevent indoor CO2 buildup.',
+      expectedBenefit: hi ? 'रात भर कम PM2.5 संपर्क।' : 'Lower overnight cumulative exposure.',
+      limitations: hi ? 'साफ विंडो में सुबह 10 मिनट ताजी हवा लें।' : 'Air out briefly in the clean window to avoid CO2 buildup.',
     },
   ];
 
   const sustainableAlternatives = [
     {
       id: 'alt-metro-bus',
-      title: hi ? 'निजी कार/बाइक के बजाय मेट्रो या इलेक्ट्रिक बस चुनें' : 'Shift commute to Metro or city bus',
+      title: hi ? 'मेट्रो या इलेक्ट्रिक बस चुनें' : 'Shift commute to Metro or city bus',
       actionSummary: hi
-        ? `${profile.oneWayDistanceKm} किमी के सफर के लिए सप्ताह में 3–5 दिन सार्वजनिक परिवहन अपनाएं।`
-        : `Replace solo ${profile.commuteMode.replace('_', ' ')} trips over your ${profile.oneWayDistanceKm} km route with Metro or AC bus.`,
-      why: hi ? 'कम सड़क उत्सर्जन और मेट्रो के बंद डिब्बों में कम सड़क धूल संपर्क।' : 'Lowers per-passenger tailpipe emissions and shields commuters inside filtered rail coaches.',
-      when: hi ? 'कार्यदिवस की सुबह व शाम' : 'Weekday morning & evening commutes',
-      whoFor: hi ? 'कामकाजी व कॉलेज जाने वाले सदस्य' : 'Working professionals & students',
+        ? `${profile.oneWayDistanceKm} किमी के लिए सार्वजनिक परिवहन अपनाएं।`
+        : `Replace solo ${profile.commuteMode.replace('_', ' ')} trips with Metro or AC bus.`,
+      why: hi ? 'सड़क उत्सर्जन और धूल संपर्क घटता है।' : 'Cuts tailpipe emissions and shields commuters.',
+      when: hi ? 'ऑफिस आने-जाने के समय' : 'Weekday commutes',
+      whoFor: hi ? 'दैनिक यात्री' : 'Commuters & students',
       effort: hi ? 'मध्यम' : 'Medium',
-      cost: hi ? 'ईंधन/पार्किंग से प्रायः सस्ता' : 'Often lower than fuel + parking',
+      cost: hi ? 'ईंधन से सस्ता' : 'Lower than fuel + parking',
       exposureChangeText: `${commuteImpact.exposureChangePct <= 0 ? commuteImpact.exposureChangePct : -Math.abs(commuteImpact.exposureChangePct)}% PM2.5 exposure est.`,
       co2SavedText: `${commuteImpact.co2SavedPerTripKg} kg CO2e / trip (${commuteImpact.co2SavedWeeklyKg} kg/wk)`,
       expectedBenefit: hi
-        ? `प्रति ट्रिप ${commuteImpact.co2SavedPerTripKg} kg CO2 बचत व कम सड़क धुआं संपर्क।`
-        : `Saves ~${commuteImpact.co2SavedPerTripKg} kg CO2e per trip and cuts direct exhaust exposure.`,
-      limitations: hi ? 'मेट्रो स्टेशन तक पैदल या ऑटो हिस्से में N95 मास्क जरूरी है।' : 'First/last-mile walking or open auto segments still require N95 protection.',
-      formulaTitle: hi ? 'CO2 और संपर्क गणना सूत्र' : 'CO2 & Exposure Formula',
+        ? `~${commuteImpact.co2SavedPerTripKg} kg CO2/ट्रिप बचत`
+        : `Saves ~${commuteImpact.co2SavedPerTripKg} kg CO2e/trip`,
+      limitations: hi ? 'पैदल हिस्से में N95 पहनें।' : 'Wear N95 on last-mile walks.',
+      formulaTitle: hi ? 'CO2 गणना' : 'CO2 & Exposure',
       formulaDetail: commuteImpact.formulaDetail,
     },
     {
       id: 'alt-trip-chain',
-      title: hi ? 'अलग-अलग बाहर जाने के बजाय काम एक ट्रिप में जोड़ें' : 'Combine errands into a single trip',
+      title: hi ? 'काम एक ही ट्रिप में जोड़ें' : 'Combine errands into one trip',
       actionSummary: hi
-        ? 'किराना, स्कूल पिकअप और बाजार के काम एक ही रास्ते में निपटाएं।'
-        : 'Bundle groceries, pharmacy, and school/office pickups into one chained trip.',
-      why: hi ? 'कम ट्रिप से शहर के ट्रैफिक कण और कोल्ड-स्टार्ट इंजन उत्सर्जन घटते हैं।' : 'Avoids extra cold-start vehicle emissions and cuts total time spent near roadside dust.',
-      when: hi ? `सबसे साफ समय (${cleanWin}) के आसपास` : `Preferentially around ${cleanWin}`,
+        ? 'किराना व अन्य काम एक ही रास्ते में निपटाएं।'
+        : 'Bundle groceries and pickups into one chained trip.',
+      why: hi ? 'अतिरिक्त ट्रिप व इंजन उत्सर्जन घटते हैं।' : 'Avoids extra trips and roadside exposure.',
+      when: hi ? `${cleanWin} के आसपास` : `Around ${cleanWin}`,
       whoFor: hi ? 'पूरा परिवार' : 'Whole household',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
       exposureChangeText: '-5% daily roadside exposure est.',
       co2SavedText: `${Number((carpoolImpact.co2SavedPerTripKg * 0.6).toFixed(2))} kg CO2e / combined errand`,
-      expectedBenefit: hi ? 'कम बाहर निकलने से निजी संपर्क और ईंधन खर्च दोनों घटते हैं।' : 'Reduces personal roadside time and cuts local tailpipe emissions.',
-      limitations: hi ? 'ताजा सामान या आपात जरूरतों के लिए हमेशा संभव नहीं।' : 'Not always practical for urgent errands or heavy loads.',
-      formulaTitle: hi ? 'ट्रिप-चेनिंग गणना' : 'Trip-Chaining Formula',
-      formulaDetail: `Avoiding 1 extra ${Math.max(3, Math.round(profile.oneWayDistanceKm * 0.6))} km local trip eliminates cold-start exhaust and saves ~5% daily roadside inhalation time.`,
+      expectedBenefit: hi ? 'सड़क समय व ईंधन खर्च घटता है।' : 'Cuts roadside time and fuel use.',
+      limitations: hi ? 'आपात काम में संभव नहीं।' : 'Not practical for urgent trips.',
+      formulaTitle: hi ? 'ट्रिप-चेनिंग' : 'Trip-Chaining',
+      formulaDetail: `Avoiding 1 extra ${Math.max(3, Math.round(profile.oneWayDistanceKm * 0.6))} km trip saves ~5% daily roadside inhalation.`,
     },
     {
       id: 'alt-carpool-walk',
       title:
         snapshot.cpcb.categoryKey === 'good' || snapshot.cpcb.categoryKey === 'satisfactory'
           ? hi
-            ? 'साफ हवा के दिनों में 1–2 किमी पैदल चलें'
-            : 'Walk short 1–2 km errands on today’s cleaner air'
+            ? 'छोटी दूरी पैदल या साइकिल से जाएं'
+            : 'Walk 1–2 km errands in today’s clean air'
           : hi
-          ? 'सहकर्मियों के साथ कारपूल करें (छोटी पैदल दूरी केवल साफ हवा वाले दिन)'
-          : 'Carpool with neighbors/colleagues (save short walks for cleaner days)',
+          ? 'सहकर्मियों के साथ कारपूल करें'
+          : 'Carpool instead of solo driving/riding',
       actionSummary:
         snapshot.cpcb.categoryKey === 'good' || snapshot.cpcb.categoryKey === 'satisfactory'
           ? hi
-            ? 'आज हवा संतोषजनक है—छोटी दूरी के लिए वाहन के बजाय पैदल या साइकिल चुनें।'
-            : 'Air is Good/Satisfactory today—walk or cycle errands under 2 km instead of taking a vehicle.'
+            ? '2 किमी से कम दूरी के लिए पैदल चलें।'
+            : 'Walk or cycle errands under 2 km.'
           : hi
-          ? `आज PM2.5 ${pm25} µg/m³ है—लंबी पैदल यात्रा टालें और वाहन साझा (कारपूल) करें।`
-          : `At ${pm25} µg/m³ PM2.5 today, avoid long roadside walks and share rides via carpool instead.`,
-      why: hi ? 'तेज चलने से सांस की दर बढ़ती है; खराब हवा में कारपूल अधिक सुरक्षित और कम उत्सर्जन वाला है।' : 'Brisk walking raises breathing volume; on polluted days carpooling cuts emissions per rider while limiting inhaled dose.',
-      when: hi ? 'ऑफिस आने-जाने के समय' : 'Office & school run hours',
-      whoFor: hi ? 'कार/बाइक उपयोग करने वाले परिवार' : 'Car & two-wheeler households',
+          ? `PM2.5 ${pm25} µg/m³ पर कारपूल चुनें।`
+          : `At ${pm25} µg/m³ PM2.5, carpool instead of open riding.`,
+      why: hi ? 'साझा सफर से उत्सर्जन और जोखिम दोनों घटते हैं।' : 'Carpooling cuts per-rider emissions and dose.',
+      when: hi ? 'ऑफिस समय' : 'Commute hours',
+      whoFor: hi ? 'कार/बाइक यात्री' : 'Car & two-wheeler riders',
       effort: hi ? 'मध्यम' : 'Medium',
-      cost: hi ? 'ईंधन खर्च साझा होने से बचत' : 'Splits fuel cost',
-      exposureChangeText: snapshot.cpcb.categoryKey === 'good' || snapshot.cpcb.categoryKey === 'satisfactory' ? '-0% (safe outdoor walk)' : '-25% vs open two-wheeler',
+      cost: hi ? 'किराया साझा' : 'Splits fuel cost',
+      exposureChangeText: snapshot.cpcb.categoryKey === 'good' || snapshot.cpcb.categoryKey === 'satisfactory' ? '-0% (safe walk)' : '-25% vs open two-wheeler',
       co2SavedText: `${carpoolImpact.co2SavedPerTripKg} kg CO2e / trip`,
-      expectedBenefit: hi ? 'प्रति व्यक्ति उत्सर्जन में 50–60% की कमी।' : 'Cuts per-rider emissions by ~50–60% compared to solo driving.',
-      limitations: hi ? 'समान रूट व समय वाले सहयात्रियों का मिलना जरूरी है।' : 'Requires matching schedules with colleagues or neighbors.',
-      formulaTitle: hi ? 'कारपूल व पैदल तुलना' : 'Carpool vs Solo Commute Formula',
+      expectedBenefit: hi ? 'प्रति यात्री 50–60% कम उत्सर्जन।' : '50–60% lower emissions per rider.',
+      limitations: hi ? 'समान रूट वाले सहयात्री जरूरी।' : 'Needs matching schedules.',
+      formulaTitle: hi ? 'कारपूल तुलना' : 'Carpool vs Solo',
       formulaDetail: carpoolImpact.formulaDetail,
     },
   ];
@@ -416,46 +406,46 @@ export function generateFallbackAdvisory(
   const indoorGuidance = {
     ventilationHeadline: isSevereOrVeryPoor
       ? hi
-        ? `खिड़कियां बंद रखें — केवल ${cleanWin} में 10–15 मिनट क्रॉस-वेंटिलेट करें`
-        : `Keep windows sealed — brief 10–15 min ventilation only around ${cleanWin}`
+        ? `खिड़कियां बंद रखें — केवल ${cleanWin} में 10–15 मिनट हवा बदलें`
+        : `Keep windows closed — air out 10–15 min at ${cleanWin}`
       : hi
-      ? `${cleanWin} में खिड़कियां खोलें; ${worstWin} में बंद रखें`
-      : `Ventilate during ${cleanWin}; close windows before ${worstWin}`,
+      ? `${cleanWin} में खोलें · ${worstWin} में बंद रखें`
+      : `Ventilate at ${cleanWin} · Close before ${worstWin}`,
     ventilationTiming: hi
-      ? `सबसे साफ बाहरी समय: ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³)। सबसे खराब समय: ${worstWin} (~${snapshot.worstWindow.avgPm25} µg/m³)।`
-      : `Cleanest outdoor window: ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³). Peak smog window: ${worstWin} (~${snapshot.worstWindow.avgPm25} µg/m³).`,
+      ? `साफ समय: ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³)`
+      : `Cleanest window: ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³)`,
     purifierCadrGuidance: hi
-      ? `आपके ${profile.roomSizeSqFt} sq ft (${cadr.roomAreaSqM} m²) कमरे के लिए कम से कम ${cadr.recommendedCadrM3Hr} m³/hr CADR वाला True HEPA (H13) प्यूरीफायर उपयुक्त है।`
-      : `For your ${profile.roomSizeSqFt} sq ft (${cadr.roomAreaSqM} m²) room, target a True HEPA (H13) purifier with CADR ≥ ${cadr.recommendedCadrM3Hr} m³/hr (~4.5 air changes/hour).`,
+      ? `${profile.roomSizeSqFt} sq ft कमरे के लिए CADR ≥ ${cadr.recommendedCadrM3Hr} m³/hr HEPA उपयुक्त`
+      : `${profile.roomSizeSqFt} sq ft room: True HEPA CADR ≥ ${cadr.recommendedCadrM3Hr} m³/hr`,
     lowCostHacks: hi
       ? [
-          'दरवाजे के नीचे गीला तौलिया या ₹150 की रबर/फ़ोम ड्राफ्ट स्ट्रिप लगाकर बाहर की धूल रोकें।',
-          'सूखी झाड़ू की जगह रोज़ गीला पोंछा लगाएं ताकि बैठी हुई धूल दोबारा हवा में न उड़े।',
-          'घर के अंदर अगरबत्ती, धूपबत्ती, मोमबत्ती और मच्छर कॉइल पूरी तरह बंद रखें।',
-          'खाना पकाते समय ढक्कन लगाएं और एग्जॉस्ट फैन या चिमनी चालू रखें।',
+          'दरवाजे के नीचे गीला तौलिया या फ़ोम स्ट्रिप लगाएं।',
+          'सूखी झाड़ू की जगह गीला पोंछा लगाएं।',
+          'अगरबत्ती, धूप, मोमबत्ती और कॉइल बंद रखें।',
+          'खाना पकाते समय एग्जॉस्ट फैन चलाएं।',
         ]
       : [
-          'Seal under-door gaps and loose window frames with foam weatherstripping (or a rolled damp towel at night).',
-          'Use wet/damp mopping instead of dry sweeping so settled fine dust is not kicked back into breathing height.',
-          'Eliminate indoor combustion: avoid agarbatti (incense), dhoop, scented candles, and mosquito coils.',
-          'Cover pots while cooking and run kitchen exhaust fan or crack only the kitchen window.',
+          'Seal under-door gaps with foam tape or a damp towel.',
+          'Damp mop floors instead of dry sweeping.',
+          'Avoid incense, scented candles, and mosquito coils.',
+          'Run kitchen exhaust while cooking.',
         ],
     plantsHonestNote: hi
-      ? 'ईमानदार जानकारी: एरेका पाम या स्नेक प्लांट जैसे इनडोर पौधों का PM2.5 घटाने पर नगण्य असर होता है। सुंदरता के लिए रखें, लेकिन इन पर एयर प्यूरीफायर की तरह भरोसा न करें।'
-      : 'Honest limit: Indoor plants have very little effect on PM2.5 in real homes. Keep them for comfort, but do not rely on them as an air cleaner.',
+      ? 'पौधों का PM2.5 घटाने पर नगण्य असर होता है।'
+      : 'Indoor plants have very little effect on PM2.5.',
     why: hi
-      ? `बिना प्यूरीफायर वाले घरों में बाहर का 50–80% PM2.5 दरारों से अंदर आ जाता है, और रसोई/अगरबत्ती से यह और बढ़ जाता है।`
-      : `Outdoor PM2.5 (${pm25} µg/m³) infiltrates leaky windows; indoor cooking and incense add extra ultrafine particles.`,
-    when: hi ? `दिन भर बंद रखें, केवल ${cleanWin} में संक्षिप्त वेंटिलेशन` : `Keep closed during ${worstWin}; brief exchange at ${cleanWin}`,
-    whoFor: hi ? 'घर में रहने वाले सभी सदस्य, विशेषकर बच्चे व बुजुर्ग' : 'All household members indoors',
+      ? `बाहर का PM2.5 (${pm25} µg/m³) खिड़की-दरवाजों की दरारों से अंदर आता है।`
+      : `Outdoor PM2.5 (${pm25} µg/m³) enters through gaps.`,
+    when: hi ? `${cleanWin} में संक्षिप्त वेंटिलेशन` : `Brief exchange at ${cleanWin}`,
+    whoFor: hi ? 'पूरा परिवार' : 'Whole household',
     effort: hi ? 'कम' : 'Low',
     cost: profile.budget === 'free' ? costFree : costSeal,
     expectedBenefit: hi
-      ? 'HEPA प्यूरीफायर से बंद कमरे में ~45–55% और केवल सीलिंग+गीले पोंछे से ~12–20% कमी का अनुमान।'
-      : 'Estimated ~45–55% indoor PM2.5 reduction with sized HEPA; ~12–20% with sealing & damp mopping alone.',
+      ? 'HEPA से ~45–55%, सीलिंग+पोंछे से ~12–20% कमी (अनुमान)'
+      : '~45–55% drop with HEPA; ~12–20% with sealing & mopping (est.)',
     limitations: hi
-      ? 'घर के अंदर कोई सेंसर न होने से सटीक इनडोर AQI नहीं मापा जा सकता; यहाँ केवल मार्गदर्शन दिया गया है।'
-      : 'No indoor air monitor is connected, so indoor AQI cannot be measured or displayed—guidance is based on outdoor model telemetry.',
+      ? 'कोई इनडोर सेंसर जुड़ा नहीं है।'
+      : 'No indoor sensor connected.',
     formulaDetail: cadr.formulaDetail,
   };
 
@@ -463,62 +453,62 @@ export function generateFallbackAdvisory(
     {
       groupKey: 'children',
       groupTitle: hi ? 'बच्चे (12 वर्ष से कम व स्कूल)' : 'Children (Under 12 & School-Age)',
-      priorityLevel: isPoorOrWorse ? (hi ? 'उच्च प्राथमिकता' : 'High Priority') : (hi ? 'मध्यम' : 'Moderate'),
+      priorityLevel: isPoorOrWorse ? (hi ? 'उच्च' : 'High') : (hi ? 'मध्यम' : 'Moderate'),
       guidance: isSevereOrVeryPoor
         ? hi
-          ? `आज स्कूल के बाहर खेल व पार्क टालें; केवल ${cleanWin} में हल्का बाहर आना रखें। बच्चों के छोटे साइज का N95/KF94 मास्क उपयोग करें।`
-          : `Move outdoor sports/play indoors today; restrict brief outdoor time to ${cleanWin}. Use child-sized fitted N95/KF94 where tolerated.`
+          ? `खेल घर के अंदर रखें; जरूरी बाहर निकलना केवल ${cleanWin} में।`
+          : `Keep active play indoors; limit outdoor breaks to ${cleanWin}.`
         : hi
-        ? `खेल का समय ${cleanWin} पर रखें और मुख्य सड़कों से दूर खेलें।`
-        : `Schedule outdoor play during ${cleanWin} in parks away from road traffic.`,
-      when: hi ? `${cleanWin} (केवल साफ विंडो)` : `Best window: ${cleanWin}`,
-      whoFor: hi ? 'बच्चे और किशोर' : 'Children under 12 & school-age kids',
+        ? `${cleanWin} में मुख्य सड़कों से दूर खेलें।`
+        : `Play outdoors during ${cleanWin} away from traffic.`,
+      when: hi ? `केवल ${cleanWin}` : `Best: ${cleanWin}`,
+      whoFor: hi ? 'बच्चे और किशोर' : 'Kids & teens',
       effort: hi ? 'कम' : 'Low',
       cost: costMask,
-      expectedBenefit: hi ? 'बढ़ते फेफड़ों के लिए पीक धुंध के दौरान सांस की खुराक में कमी।' : 'Protects developing lungs by avoiding high-ventilation exercise in peak smog.',
-      limitations: hi ? 'बहुत छोटे बच्चों (2 वर्ष से कम) को मास्क नहीं पहनाना चाहिए—उन्हें साफ कमरे में रखें।' : 'Masks are not safe for infants/toddlers under 2; rely on clean indoor air instead.',
+      expectedBenefit: hi ? 'पीक धुंध से फेफड़ों की सुरक्षा।' : 'Avoids heavy breathing in peak haze.',
+      limitations: hi ? '2 वर्ष से कम बच्चों को मास्क न पहनाएं।' : 'No masks for kids under 2; keep indoors.',
     },
     {
       groupKey: 'elderly',
       groupTitle: hi ? 'वरिष्ठ नागरिक (60+)' : 'Elderly (60+)',
-      priorityLevel: isPoorOrWorse ? (hi ? 'उच्च प्राथमिकता' : 'High Priority') : (hi ? 'मध्यम' : 'Moderate'),
+      priorityLevel: isPoorOrWorse ? (hi ? 'उच्च' : 'High') : (hi ? 'मध्यम' : 'Moderate'),
       guidance: hi
-        ? `सुबह की सैर ${worstWin} या सुबह जल्दी के बजाय दोपहर ${cleanWin} या घर के अंदर करें। धूल झाड़ने और ठंडी हवा से बचें।`
-        : `Replace early-morning walks with indoor stretching or gentle walking during ${cleanWin}. Keep rescue inhalers/meds handy.`,
-      when: hi ? `सुबह-शाम घर के अंदर रहें; दोपहर ${cleanWin} सुरक्षित` : `Stay indoors morning/evening; gentle errands at ${cleanWin}`,
-      whoFor: hi ? '60 वर्ष से अधिक उम्र के सदस्य' : 'Adults aged 60+',
+        ? `सुबह की सैर के बजाय दोपहर ${cleanWin} या घर के अंदर व्यायाम करें। दवाएं पास रखें।`
+        : `Walk gently during ${cleanWin} or stretch indoors; keep meds handy.`,
+      when: hi ? `दोपहर ${cleanWin}` : `Gentle errands: ${cleanWin}`,
+      whoFor: hi ? '60+ सदस्य' : 'Adults 60+',
       effort: hi ? 'कम' : 'Low',
       cost: costFree,
-      expectedBenefit: hi ? 'सुबह के तापमान व्युत्क्रमण व हृदय-श्वसन तनाव से बचाव।' : 'Reduces exposure during morning inversions linked to blood-pressure/airway strain.',
-      limitations: hi ? 'लंबे समय तक घर में रहने पर हल्का इनडोर व्यायाम व पानी पीना जारी रखें।' : 'Maintain hydration and gentle indoor mobility when staying indoors.',
+      expectedBenefit: hi ? 'सुबह के पीक से बचाव।' : 'Avoids morning pollution peaks.',
+      limitations: hi ? 'घर में हल्की गतिविधि व पानी जारी रखें।' : 'Stay hydrated and active indoors.',
     },
     {
       groupKey: 'outdoor_workers',
-      groupTitle: hi ? 'बाहर काम करने वाले सदस्य' : 'Outdoor Workers & Field Staff',
-      priorityLevel: isPoorOrWorse ? (hi ? 'अति आवश्यक' : 'Critical') : (hi ? 'सामान्य सावधानी' : 'Standard Care'),
+      groupTitle: hi ? 'बाहर काम करने वाले' : 'Outdoor Workers',
+      priorityLevel: isPoorOrWorse ? (hi ? 'अति आवश्यक' : 'Critical') : (hi ? 'सामान्य' : 'Standard'),
       guidance: hi
-        ? 'कार्य समय में कसकर फिट होने वाला N95/FFP2 मास्क पहनें, पानी अधिक पिएं और ट्रैफिक सिग्नल/डीजल धुएं से थोड़ी दूरी बनाकर ब्रेक लें।'
-        : 'Wear a properly sealed N95/FFP2 respirator with nose clip pressed firm, take breaks away from idling traffic, and rinse face/eyes after shifts.',
-      when: hi ? 'बाहरी ड्यूटी के पूरे समय' : 'Throughout outdoor shifts',
-      whoFor: hi ? 'फील्ड वर्कर, डिलीवरी, निर्माण/ट्रैफिक कर्मी' : 'Delivery, construction, sales & field workers',
+        ? 'ड्यूटी के दौरान फिटेड N95/FFP2 पहनें और ट्रैफिक से हटकर ब्रेक लें।'
+        : 'Wear a sealed N95/FFP2 on shifts and take breaks away from traffic.',
+      when: hi ? 'पूरी बाहरी ड्यूटी' : 'During outdoor shifts',
+      whoFor: hi ? 'फील्ड व डिलीवरी कर्मी' : 'Delivery & field staff',
       effort: hi ? 'मध्यम' : 'Medium',
-      cost: hi ? '₹80–150/मास्क (पुनः उपयोग योग्य)' : '₹80–150 per reusable N95',
-      expectedBenefit: hi ? 'बाहरी काम के दौरान सूक्ष्म कणों में ~80%+ कमी (सही फिट पर)।' : 'Cuts inhaled PM2.5 by ~80%+ outdoors when properly sealed.',
-      limitations: hi ? 'नमी में N95 गीला या गंदा होने पर बदलना पड़ता है; सस्ते ढीले मास्क सुरक्षा नहीं देते।' : 'Replace N95 once damp, soiled, or straps loosen; loose masks leak unfiltered air.',
+      cost: costMask,
+      expectedBenefit: hi ? '~80%+ सूक्ष्म कण छनन (अनुमान)।' : '~80%+ PM2.5 filtration when sealed.',
+      limitations: hi ? 'गीला या ढीला N95 बदल दें।' : 'Replace N95 once damp or loose.',
     },
     {
       groupKey: 'sensitive_respiratory',
-      groupTitle: hi ? 'अस्थमा, हृदय या फेफड़ों के संवेदनशील सदस्य' : 'Asthma, Heart or Lung Sensitive',
-      priorityLevel: isPoorOrWorse ? (hi ? 'उच्चतम सुरक्षा' : 'Highest Priority') : (hi ? 'सतर्क रहें' : 'Watchful'),
+      groupTitle: hi ? 'अस्थमा / हृदय संवेदनशील' : 'Asthma, Heart & Lung Sensitive',
+      priorityLevel: isPoorOrWorse ? (hi ? 'सर्वोच्च' : 'Highest') : (hi ? 'सतर्क' : 'Watchful'),
       guidance: hi
-        ? 'डॉक्टर द्वारा दी गई दवा/इन्हेलर साथ रखें, धुएं या ठंडी हवा से बचें, और खांसी/सांस फूलने पर तुरंत चिकित्सा सलाह लें।'
-        : 'Keep prescribed inhalers/medications accessible, minimize outdoor time above US AQI 150, and stay in a sealed/purified room during peak hours.',
-      when: hi ? '24 घंटे सतर्कता (विशेषकर पीक विंडो में)' : 'Continuous caution, especially during peak hours',
-      whoFor: hi ? 'अस्थमा, COPD, हृदय या एलर्जी संवेदनशील सदस्य' : 'Anyone with asthma, COPD, allergies, or heart conditions',
+        ? 'इन्हेलर/दवा साथ रखें, US AQI > 150 पर बाहर न जाएं व सील कमरे में रहें।'
+        : 'Keep inhalers handy, avoid outdoors above US AQI 150, and use filtered air.',
+      when: hi ? 'पीक घंटों में सतर्कता' : 'Especially peak hours',
+      whoFor: hi ? 'अस्थमा, COPD, हृदय रोगी' : 'Asthma, COPD & heart patients',
       effort: hi ? 'कम' : 'Low',
-      cost: hi ? '₹0 (सावधानी)' : 'Free (₹0)',
-      expectedBenefit: hi ? 'अचानक ट्रिगर और धुंध से होने वाली परेशानी में कमी।' : 'Reduces exposure to sudden PM2.5 triggers.',
-      limitations: hi ? 'यह ऐप चिकित्सा निदान नहीं करता—सीने में दर्द या सांस फूलने पर तुरंत डॉक्टर से मिलें।' : 'Not medical advice—seek prompt medical care for chest tightness, wheezing, or shortness of breath.',
+      cost: costFree,
+      expectedBenefit: hi ? 'अचानक ट्रिगर से बचाव।' : 'Reduces sudden PM2.5 flare-ups.',
+      limitations: hi ? 'सांस फूलने पर तुरंत डॉक्टर को दिखाएं।' : 'Seek medical care for chest tightness or wheezing.',
     },
   ];
 
@@ -530,17 +520,17 @@ export function generateFallbackAdvisory(
     indoorGuidance,
     familyProtection,
     maskGuidance: {
-      recommendedType: hi ? 'N95 / FFP2 / KN95 (प्रमाणित, बिना वाल्व वाला बेहतर)' : 'Certified N95, FFP2, or KN95 respirator',
+      recommendedType: hi ? 'फिटेड N95 / FFP2 / KN95' : 'Fitted N95 / FFP2 / KN95',
       fitGuidance: hi
-        ? 'नाक की धातु क्लिप को दबाकर सील करें और दोनों पट्टियां कान/सिर पर कसें ताकि किनारों से हवा लीक न हो।'
-        : 'Pinch the metal nose bridge snugly and ensure zero side-cheek gaps so air passes through the filter media, not around edges.',
+        ? 'नाक की क्लिप दबाकर किनारों से सील बंद करें।'
+        : 'Press nose clip snugly with zero cheek gaps.',
       clothAndSurgicalLimit: hi
-        ? 'चेतावनी: कपड़े के मास्क और ढीले नीले सर्जिकल मास्क PM2.5 जैसे सूक्ष्म धुएं के कणों से बहुत सीमित सुरक्षा देते हैं।'
-        : 'Honest limit: Cloth masks and loose surgical masks offer very limited protection against fine PM2.5 smoke particles.',
+        ? 'कपड़े और सर्जिकल मास्क PM2.5 नहीं रोकते।'
+        : 'Cloth and surgical masks do not block fine PM2.5.',
     },
     medicalDisclaimer: hi
-      ? 'सामान्य मार्गदर्शन, चिकित्सीय सलाह नहीं। स्वास्थ्य संबंधी किसी भी निर्णय के लिए योग्य चिकित्सक से परामर्श करें।'
-      : 'General guidance, not medical advice. Consult a qualified clinician for respiratory, cardiac, or pediatric health concerns.',
+      ? 'सामान्य मार्गदर्शन, चिकित्सीय सलाह नहीं।'
+      : 'General guidance, not medical advice.',
   };
 }
 

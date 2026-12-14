@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Circle,
   Clock,
-  Info,
   Maximize2,
   Minimize2,
   ShieldCheck,
@@ -44,7 +43,6 @@ export function BriefingSlideDeck({
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [selectedActionIdx, setSelectedActionIdx] = useState(0);
   const [expandedDeck, setExpandedDeck] = useState(false);
-  const [showHotspotFact, setShowHotspotFact] = useState(false);
 
   const [compareCleanWindow, setCompareCleanWindow] = useState(false);
   const [selectedHourIdx, setSelectedHourIdx] = useState(0);
@@ -132,19 +130,16 @@ export function BriefingSlideDeck({
   const selectSlide = (idx: number) => {
     setSlideDir(idx >= activeSlideIdx ? 1 : -1);
     setActiveSlideIdx(idx);
-    setShowHotspotFact(false);
   };
 
   const goPrev = () => {
     setSlideDir(-1);
     setActiveSlideIdx((activeSlideIdx - 1 + slides.length) % slides.length);
-    setShowHotspotFact(false);
   };
 
   const goNext = () => {
     setSlideDir(1);
     setActiveSlideIdx((activeSlideIdx + 1) % slides.length);
-    setShowHotspotFact(false);
   };
 
   const pmMaxBar = Math.max(60, snapshot.current.pm25, snapshot.cleanestWindow.avgPm25);
@@ -348,20 +343,9 @@ export function BriefingSlideDeck({
               {/* Right Visual Benchmark Meter & Crisp Summary */}
               <div className="flex flex-col justify-between gap-5 bg-[#101A2C] p-6 sm:p-8 lg:col-span-7">
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-mono-tabular text-xs font-semibold uppercase tracking-wider text-[#38BDF8]">
-                      01 · {isHi ? 'सारांश और मानक ग्राफ' : 'Summary & Benchmark'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowHotspotFact((v) => !v)}
-                      aria-expanded={showHotspotFact}
-                      className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-white/12 bg-[#0C1322] px-2.5 py-0.5 text-[11px] font-semibold text-[#38BDF8] hover:bg-[#182947] whitespace-nowrap"
-                    >
-                      <Info className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
-                      <span>{showHotspotFact ? (isHi ? 'बंद' : 'Hide') : 'WHO vs CPCB'}</span>
-                    </button>
-                  </div>
+                  <p className="font-mono-tabular text-xs font-semibold uppercase tracking-wider text-[#38BDF8]">
+                    01 · {isHi ? 'सारांश और मानक ग्राफ' : 'Summary & Benchmark'}
+                  </p>
 
                   <p className="font-display text-xl font-semibold leading-snug text-[#E6EDF7] sm:text-2xl">
                     {advisoryResult
@@ -396,23 +380,6 @@ export function BriefingSlideDeck({
                       );
                     })}
                   </div>
-
-                  <AnimatePresence>
-                    {showHotspotFact ? (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="overflow-hidden rounded-xl border border-[#5DCAA5]/35 bg-[#1D9E75]/15 px-3.5 py-2.5 text-xs text-[#E6EDF7]"
-                      >
-                        <p className="font-mono-tabular text-[#E6EDF7]/90">
-                          {isHi
-                            ? `US AQI: ${snapshot.current.usAqi} · CPCB: ${snapshot.cpcb.estimatedSubIndex} (${snapshot.cpcb.labelHi}) · WHO सीमा: 15 µg/m³`
-                            : `US AQI: ${snapshot.current.usAqi} · CPCB: ${snapshot.cpcb.estimatedSubIndex} (${snapshot.cpcb.labelEn}) · WHO 24h limit: 15 µg/m³`}
-                        </p>
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-3 sm:grid-cols-2 text-xs">
@@ -735,30 +702,18 @@ export function BriefingSlideDeck({
                       {activeAction.title}
                     </h3>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-                      <div className="rounded-xl border border-white/10 bg-[#0C1322]/75 p-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs border-t border-white/10 pt-3">
+                      <div>
                         <span className="font-semibold text-[#38BDF8]">
-                          {isHi ? 'क्यों' : 'Why'}
-                        </span>
-                        <p className="mt-1 text-[#E6EDF7]/90 leading-relaxed">{activeAction.why}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/10 bg-[#0C1322]/75 p-3">
-                        <span className="font-semibold text-[#5DCAA5]">
                           {isHi ? 'कब' : 'When'}
                         </span>
-                        <p className="mt-1 text-[#E6EDF7]/90 leading-relaxed">{activeAction.when}</p>
+                        <p className="mt-0.5 text-[#E6EDF7]/90">{activeAction.when}</p>
                       </div>
-                      <div className="rounded-xl border border-white/10 bg-[#0C1322]/75 p-3">
+                      <div>
                         <span className="font-semibold text-[#5DCAA5]">
-                          {isHi ? 'लाभ' : 'Expected Benefit'}
+                          {isHi ? 'लाभ' : 'Impact (est.)'}
                         </span>
-                        <p className="mt-1 text-[#9FB0C7]">{activeAction.expectedBenefit}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/10 bg-[#0C1322]/75 p-3">
-                        <span className="font-semibold text-[#E6EDF7]">
-                          {isHi ? 'सीमाएं' : 'Scope Limit'}
-                        </span>
-                        <p className="mt-1 text-[#9FB0C7]">{activeAction.limitations}</p>
+                        <p className="mt-0.5 text-[#9FB0C7]">{activeAction.expectedBenefit}</p>
                       </div>
                     </div>
                   </div>
@@ -1044,15 +999,12 @@ export function BriefingSlideDeck({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] font-mono-tabular text-[#9FB0C7]">
-                  <span className="inline-flex items-center gap-1.5 text-[#5DCAA5]">
+                <div className="flex items-center border-t border-white/10 pt-3 text-[11px] font-mono-tabular text-[#5DCAA5]">
+                  <span className="inline-flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
                       {previewImpact.weeklyCo2SavedKg} kg/wk × {rippleScale} homes
                     </span>
-                  </span>
-                  <span>
-                    {isHi ? 'सूत्र गुणक अनुमान' : 'Formula multiplier'}
                   </span>
                 </div>
               </div>

@@ -351,8 +351,8 @@ export function InteractiveMapPanel({
 
       <p className="text-xs text-[#9FB0C7]">
         {lang === 'hi'
-          ? 'माउस व्हील या दो उंगलियों से ज़ूम करें, खींचकर दुनिया भर में स्क्रॉल करें, या किसी भी बिंदु पर क्लिक करके वहां का लाइव डेटा देखें।'
-          : `Scroll to zoom, drag across the globe, or click any of the ${ALL_MONITORED_CITIES.length} pins (or any spot on Earth) for live air quality.`}
+          ? 'लाइव AQI के लिए किसी भी पिन या स्थान पर क्लिक करें।'
+          : 'Click any pin or map spot for live AQI.'}
       </p>
     </div>
   );

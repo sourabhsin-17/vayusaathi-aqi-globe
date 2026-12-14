@@ -146,8 +146,8 @@ export function AskAssistant({ snapshot, profile }: AskAssistantProps) {
               <MessageSquare className="h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
               <span>
                 {lang === 'hi'
-                  ? `${snapshot.location.name} (US AQI ${snapshot.current.usAqi}) के बारे में पूछें।`
-                  : `Ask anything about ${snapshot.location.name} (US AQI ${snapshot.current.usAqi}).`}
+                  ? `${snapshot.location.name} की हवा के बारे में पूछें।`
+                  : `Ask about ${snapshot.location.name} air quality.`}
               </span>
             </div>
           ) : (
@@ -192,7 +192,7 @@ export function AskAssistant({ snapshot, profile }: AskAssistantProps) {
 
           {sending ? (
             <p className="text-xs text-[#38BDF8]">
-              {lang === 'hi' ? 'लाइव डेटा की जांच कर रहा है...' : 'Checking live readings and your profile...'}
+              {lang === 'hi' ? 'सोच रहा है...' : 'Thinking...'}
             </p>
           ) : null}
           {askError ? (

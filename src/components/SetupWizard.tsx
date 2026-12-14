@@ -216,8 +216,8 @@ export function SetupWizard({
             </h1>
             <p className="text-sm text-[#9FB0C7]">
               {lang === 'hi'
-                ? 'लाइव Open-Meteo डेटा पर आधारित। सभी प्रोफ़ाइल विकल्प वैकल्पिक हैं।'
-                : 'Powered by live Open-Meteo telemetry. Every profile field is optional with sensible defaults.'}
+                ? 'व्यक्तिगत सुझावों के लिए वैकल्पिक प्रोफ़ाइल।'
+                : 'Optional household profile for tailored guidance.'}
             </p>
           </div>
 
@@ -373,9 +373,7 @@ export function SetupWizard({
               {/* City Search Autocomplete */}
               <div className="space-y-2">
                 <label htmlFor="city-search-input" className="block text-sm font-semibold text-[#E6EDF7]">
-                  {lang === 'hi'
-                    ? 'शहर या क्षेत्र खोजें (दुनिया भर में या भारत में)'
-                    : 'Search any city or neighborhood worldwide'}
+                  {lang === 'hi' ? 'शहर या क्षेत्र खोजें' : 'Search city or area'}
                 </label>
                 <div className="relative">
                   <Search
@@ -536,8 +534,8 @@ export function SetupWizard({
               <div className="space-y-2 border-t border-white/10 pt-4">
                 <label htmlFor="all-monitored-select" className="block text-xs font-semibold text-[#9FB0C7]">
                   {lang === 'hi'
-                    ? `या सभी ${ALL_MONITORED_CITIES.length} भारत व वैश्विक AQI-निगरानी शहरों में से चुनें`
-                    : `Or choose directly from all ${ALL_MONITORED_CITIES.length} AQI-monitored India & global cities`}
+                    ? `सभी ${ALL_MONITORED_CITIES.length} शहर`
+                    : `All ${ALL_MONITORED_CITIES.length} monitored cities`}
                 </label>
                 <select
                   id="all-monitored-select"

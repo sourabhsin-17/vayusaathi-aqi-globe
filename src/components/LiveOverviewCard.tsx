@@ -59,29 +59,29 @@ function buildPlainVerdict(
     if (usAqi <= 50) {
       return {
         statusLevel: 'safe',
-        headline: isHi ? 'बच्चों के लिए बाहर खेलना सुरक्षित है' : 'Safe for kids to play outdoors right now',
+        headline: isHi ? 'बच्चों के लिए बाहर खेलना सुरक्षित है' : 'Safe for kids to play outdoors',
         body: isHi
-          ? `US AQI ${usAqi} अच्छा है। मुख्य ट्रैफिक सड़कों से दूर पार्क या मैदान में खेलना ठीक है।`
-          : `US AQI is ${usAqi} (Good). Parks and playgrounds away from busy intersections are comfortable for active play.`,
+          ? `US AQI ${usAqi} अच्छा है।`
+          : `US AQI is ${usAqi} (Good). Parks away from busy roads are fine.`,
       };
     }
     if (usAqi <= 150) {
       return {
         statusLevel: 'caution',
         headline: isHi
-          ? `बच्चों को हल्का खेल ${cleanWin} में रखें`
-          : `Keep outdoor play gentle & shift to ${cleanWin}`,
+          ? `बच्चों का खेल ${cleanWin} में रखें`
+          : `Keep play light & shift to ${cleanWin}`,
         body: isHi
-          ? `US AQI ${usAqi} पर संवेदनशील बच्चों को खांसी या थकान हो सकती है। सबसे साफ समय ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³ PM2.5) चुनें।`
-          : `At US AQI ${usAqi}, aim for calmer games and schedule outdoor time around ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³ PM2.5).`,
+          ? `US AQI ${usAqi} है। सबसे साफ समय ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³) चुनें।`
+          : `US AQI ${usAqi}. Best window is ${cleanWin} (~${snapshot.cleanestWindow.avgPm25} µg/m³ PM2.5).`,
       };
     }
     return {
       statusLevel: 'avoid',
-      headline: isHi ? 'आज बच्चों का खेल घर के अंदर रखें' : 'Move children’s active play indoors today',
+      headline: isHi ? 'आज बच्चों का खेल घर के अंदर रखें' : 'Keep kids’ active play indoors today',
       body: isHi
-        ? `हवा अस्वस्थ (US AQI ${usAqi}, PM2.5 ${snapshot.current.pm25} µg/m³) है। ${worstWin} में बाहर खेलना टालें; जरूरी काम केवल ${cleanWin} में करें।`
-        : `Air is unhealthy (US AQI ${usAqi}, PM2.5 ${snapshot.current.pm25} µg/m³). Keep vigorous play indoors and avoid peak hours (${worstWin}).`,
+        ? `US AQI ${usAqi} अस्वस्थ है। ${worstWin} टालें।`
+        : `US AQI ${usAqi} (${snapshot.current.pm25} µg/m³ PM2.5). Avoid peak hours (${worstWin}).`,
     };
   }
 
@@ -89,31 +89,31 @@ function buildPlainVerdict(
     if (usAqi <= 50) {
       return {
         statusLevel: 'safe',
-        headline: isHi ? 'वरिष्ठ नागरिकों की सैर के लिए बढ़िया हवा' : 'Comfortable air for walks & gentle exercise',
+        headline: isHi ? 'टहलने के लिए सुरक्षित हवा' : 'Safe air for outdoor walks',
         body: isHi
-          ? `US AQI ${usAqi} और PM2.5 ${snapshot.current.pm25} µg/m³ है। सुबह या शाम पार्क में टहलना सुरक्षित है।`
-          : `With US AQI at ${usAqi} and PM2.5 at ${snapshot.current.pm25} µg/m³, outdoor walking in quiet streets or parks is safe.`,
+          ? `US AQI ${usAqi} · PM2.5 ${snapshot.current.pm25} µg/m³।`
+          : `US AQI ${usAqi}, PM2.5 ${snapshot.current.pm25} µg/m³.`,
       };
     }
     if (usAqi <= 150) {
       return {
         statusLevel: 'caution',
         headline: isHi
-          ? `टहलने का समय दोपहर ${cleanWin} पर बदलें`
-          : `Walk gently during ${cleanWin} instead of rush hour`,
+          ? `सैर ${cleanWin} पर बदलें`
+          : `Walk gently during ${cleanWin}`,
         body: isHi
-          ? `60+ उम्र व हृदय/अस्थमा संवेदनशील लोगों को ठंडी सुबह/शाम की बजाय ${cleanWin} में बाहर निकलना चाहिए।`
-          : `Seniors and people with heart or lung conditions breathe easiest during ${cleanWin}; avoid heavy exertion near traffic.`,
+          ? `${cleanWin} में टहलें और मुख्य सड़कों से दूर रहें।`
+          : `Breathe easiest during ${cleanWin}; avoid busy traffic.`,
       };
     }
     return {
       statusLevel: 'avoid',
       headline: isHi
-        ? 'वरिष्ठ नागरिक घर के अंदर रहें और खिड़कियां बंद रखें'
-        : 'Seniors stay indoors with windows closed right now',
+        ? 'वरिष्ठ नागरिक घर के अंदर रहें'
+        : 'Seniors stay indoors with windows shut',
       body: isHi
-        ? `US AQI ${usAqi} (WHO सीमा से ${snapshot.whoPm25Ratio ?? '--'} गुना) है। घर के अंदर हल्की स्ट्रेचिंग करें और आवश्यक दवाएं पास रखें।`
-        : `US AQI is ${usAqi} (${snapshot.whoPm25Ratio ?? '--'}× WHO 24h limit). Stay in a quiet indoor room and postpone non-essential trips.`,
+        ? `US AQI ${usAqi} (${snapshot.whoPm25Ratio ?? '--'}× WHO सीमा)। बाहर न निकलें।`
+        : `US AQI ${usAqi} (${snapshot.whoPm25Ratio ?? '--'}× WHO 24h limit). Skip non-essential trips.`,
     };
   }
 
@@ -121,51 +121,51 @@ function buildPlainVerdict(
     if (usAqi <= 100) {
       return {
         statusLevel: usAqi <= 50 ? 'safe' : 'caution',
-        headline: isHi ? 'सफर सामान्य है; संभव हो तो मेट्रो/बस चुनें' : 'Normal commute window; transit cuts traffic emissions',
+        headline: isHi ? 'सफर सामान्य है; मेट्रो/बस चुनें' : 'Normal commute; transit cuts emissions',
         body: isHi
-          ? `बाहर US AQI ${usAqi} है, फिर भी मुख्य सड़कों पर धुआं अधिक हो सकता है।`
-          : `Background US AQI is ${usAqi}. Taking rail, metro, or bus reduces roadside tailpipe emissions across the city.`,
+          ? `US AQI ${usAqi}। मुख्य सड़कों पर धुआं अधिक हो सकता है।`
+          : `US AQI ${usAqi}. Metro or bus avoids roadside exhaust.`,
       };
     }
     return {
       statusLevel: 'avoid',
       headline: isHi
-        ? 'सफर में फिटेड N95/FFP2 मास्क पहनें और बंद वाहन चुनें'
-        : 'Wear a sealed N95/FFP2 respirator & choose closed transit',
+        ? 'सफर में फिटेड N95/FFP2 पहनें'
+        : 'Wear a fitted N95/FFP2 & use closed transit',
       body: isHi
-        ? `US AQI ${usAqi} पर दोपहिया या पैदल यात्रियों को सड़क पर अधिक PM2.5 मिलता है। मेट्रो, बंद बस या रीसर्क्युलेशन ऑन कार का उपयोग करें।`
-        : `At US AQI ${usAqi}, open-air riding multiplies exposure. Choose Metro/bus or car AC recirculation and wear a snug N95.`,
+        ? `US AQI ${usAqi} पर मेट्रो, बंद बस या कार रीसर्क्युलेशन का उपयोग करें।`
+        : `At US AQI ${usAqi}, choose Metro, enclosed bus, or car AC recirculation.`,
     };
   }
 
   if (usAqi <= 50) {
     return {
       statusLevel: 'safe',
-      headline: isHi ? 'हाँ — अभी बाहर निकलना और वेंटिलेशन सुरक्षित है' : 'Yes — good air outside right now for everyone',
+      headline: isHi ? 'बाहर निकलना और खिड़कियां खोलना सुरक्षित है' : 'Good air outdoors right now',
       body: isHi
-        ? `US AQI ${usAqi} और मौसम "${snapshot.weather.weatherLabelHi ?? 'सामान्य'}" है। आप खिड़कियां खोलकर घर की हवा ताजा कर सकते हैं।`
-        : `Live US AQI is ${usAqi} with ${snapshot.weather.weatherLabelEn?.toLowerCase() ?? 'calm conditions'}. Great time to open windows and enjoy outdoors.`,
+        ? `US AQI ${usAqi} (${snapshot.weather.weatherLabelHi ?? 'सामान्य'})।`
+        : `US AQI ${usAqi} (${snapshot.weather.weatherLabelEn?.toLowerCase() ?? 'calm'}). Great time to open windows.`,
     };
   }
   if (usAqi <= 150) {
     return {
       statusLevel: 'caution',
       headline: isHi
-        ? `सामान्य काम ठीक हैं — संवेदनशील लोग ${cleanWin} चुनें`
-        : `Okay for brief errands — best outdoor air is ${cleanWin}`,
+        ? `हल्के काम ठीक — सबसे साफ समय ${cleanWin}`
+        : `Okay for brief errands — best window ${cleanWin}`,
       body: isHi
-        ? `PM2.5 ${snapshot.current.pm25} µg/m³ है। भारी दौड़-भाग या बच्चों/बुजुर्गों का बाहर समय ${cleanWin} में रखें और ${worstWin} में खिड़कियां बंद रखें।`
-        : `PM2.5 is ${snapshot.current.pm25} µg/m³. Keep strenuous outdoor workouts brief, prioritize ${cleanWin}, and avoid ${worstWin}.`,
+        ? `PM2.5 ${snapshot.current.pm25} µg/m³। भारी गतिविधि ${cleanWin} में रखें।`
+        : `PM2.5 ${snapshot.current.pm25} µg/m³. Prefer ${cleanWin}; avoid ${worstWin}.`,
     };
   }
   return {
     statusLevel: 'avoid',
     headline: isHi
-      ? `अनावश्यक बाहरी समय टालें — ${cleanWin} तक प्रतीक्षा करें`
-      : `Limit outdoor time now — wait for ${cleanWin} or stay indoors`,
+      ? `बाहरी समय सीमित करें — ${cleanWin} की प्रतीक्षा करें`
+      : `Limit outdoor time — wait for ${cleanWin}`,
     body: isHi
-      ? `US AQI ${usAqi} अस्वस्थ स्तर पर है। बाहर निकलना जरूरी हो तो फिटेड N95 पहनें और घर की खिड़कियां बंद रखें।`
-      : `US AQI is ${usAqi} (${snapshot.cpcb.labelEn}). Keep windows closed, pause outdoor exercise, and wear a fitted N95 if going out.`,
+      ? `US AQI ${usAqi} (${snapshot.cpcb.labelHi})। खिड़कियां बंद रखें व N95 पहनें।`
+      : `US AQI ${usAqi} (${snapshot.cpcb.labelEn}). Close windows and wear N95 outdoors.`,
   };
 }
 
@@ -224,11 +224,6 @@ export function LiveOverviewCard({
                 </p>
               ) : null}
               <p className="text-sm text-[#9FB0C7]">{error}</p>
-              <p className="text-xs text-[#9FB0C7]/80">
-                {lang === 'hi'
-                  ? 'VayuSaathi कभी भी नकली या काल्पनिक आंकड़े नहीं दिखाता।'
-                  : 'VayuSaathi never fabricates or substitutes simulated pollution readings.'}
-              </p>
             </div>
           </div>
           <button
@@ -277,7 +272,6 @@ export function LiveOverviewCard({
     value: number | null;
     unit: string;
     refMax: number;
-    note: string;
     barFill: string;
     accentText: string;
   }> = [
@@ -286,7 +280,6 @@ export function LiveOverviewCard({
       value: snapshot.current.pm25,
       unit: 'µg/m³',
       refMax: 75,
-      note: 'Fine particles entering deep lungs',
       ...getPollutantTone(snapshot.current.pm25, 75),
     },
     {
@@ -294,7 +287,6 @@ export function LiveOverviewCard({
       value: snapshot.current.pm10,
       unit: 'µg/m³',
       refMax: 150,
-      note: 'Road dust, soil & smoke particles',
       ...getPollutantTone(snapshot.current.pm10, 150),
     },
     {
@@ -302,7 +294,6 @@ export function LiveOverviewCard({
       value: snapshot.current.no2,
       unit: 'µg/m³',
       refMax: 80,
-      note: 'Vehicle tailpipe & fuel combustion',
       ...getPollutantTone(snapshot.current.no2, 80),
     },
     {
@@ -310,7 +301,6 @@ export function LiveOverviewCard({
       value: snapshot.current.o3,
       unit: 'µg/m³',
       refMax: 120,
-      note: 'Sunlight-driven afternoon ozone',
       ...getPollutantTone(snapshot.current.o3, 120),
     },
     {
@@ -318,7 +308,6 @@ export function LiveOverviewCard({
       value: snapshot.current.so2,
       unit: 'µg/m³',
       refMax: 80,
-      note: 'Industrial & power-plant sulfur',
       ...getPollutantTone(snapshot.current.so2, 80),
     },
     {
@@ -326,7 +315,6 @@ export function LiveOverviewCard({
       value: snapshot.current.co,
       unit: 'µg/m³',
       refMax: 2000,
-      note: 'Incomplete fuel & biomass burning',
       ...getPollutantTone(snapshot.current.co, 2000),
     },
     ...(snapshot.current.dustUgM3 !== null && snapshot.current.dustUgM3 !== undefined
@@ -336,7 +324,6 @@ export function LiveOverviewCard({
             value: snapshot.current.dustUgM3,
             unit: 'µg/m³',
             refMax: 100,
-            note: 'Windborne mineral dust',
             ...getPollutantTone(snapshot.current.dustUgM3, 100),
           },
         ]
@@ -416,8 +403,8 @@ export function LiveOverviewCard({
             </p>
             <p className="text-amber-200/90">
               {lang === 'hi'
-                ? `पिछली सफल रीडिंग दिखाई जा रही है (${observedText} · ${freshness})।`
-                : `Showing last successful reading from ${observedText} (${freshness}) — clearly marked as an older cached reading.`}
+                ? `कैश्ड रीडिंग (${observedText} · ${freshness})`
+                : `Cached reading from ${observedText} (${freshness})`}
             </p>
           </div>
           <button
@@ -507,9 +494,6 @@ export function LiveOverviewCard({
               {lang === 'hi'
                 ? `WHO 2021 सीमा से ${whoMultiple}×`
                 : `${whoMultiple}× WHO 2021 limit`}
-            </p>
-            <p className="text-[11px] text-[#9FB0C7]/80 font-mono-tabular truncate">
-              {snapshot.sourceName} · {freshness}
             </p>
           </div>
         </div>
@@ -783,8 +767,7 @@ export function LiveOverviewCard({
                 <tr>
                   <th scope="col" className="px-4 py-2.5 font-semibold">Pollutant</th>
                   <th scope="col" className="px-4 py-2.5 font-semibold text-right">Reading</th>
-                  <th scope="col" className="px-4 py-2.5 font-semibold">Source & Freshness</th>
-                  <th scope="col" className="px-4 py-2.5 font-semibold">Primary Context</th>
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Freshness</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10 bg-[#101A2C]">
@@ -792,12 +775,11 @@ export function LiveOverviewCard({
                   <tr key={row.name} className="hover:bg-[#182947]/70">
                     <td className="px-4 py-2.5 font-semibold text-[#E6EDF7]">{row.name}</td>
                     <td className="px-4 py-2.5 text-right font-mono-tabular font-semibold text-[#38BDF8]">
-                      {row.value === null ? 'Not reported' : `${row.value} ${row.unit}`}
+                      {row.value === null ? 'Unavailable' : `${row.value} ${row.unit}`}
                     </td>
                     <td className="px-4 py-2.5 text-[#9FB0C7] font-mono-tabular">
                       Open-Meteo · {freshness}
                     </td>
-                    <td className="px-4 py-2.5 text-[#9FB0C7]">{row.note}</td>
                   </tr>
                 ))}
               </tbody>

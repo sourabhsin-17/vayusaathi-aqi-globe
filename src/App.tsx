@@ -151,8 +151,8 @@ export default function App() {
       setGpsStatus('unavailable');
       setGpsStatusNote(
         profileRef.current.language === 'hi'
-          ? 'इस डिवाइस में GPS उपलब्ध नहीं है — ऊपर से अपना शहर खोजें।'
-          : 'Browser GPS is unavailable here — search or pick your city below.'
+          ? 'GPS उपलब्ध नहीं — नीचे से शहर चुनें।'
+          : 'GPS unavailable — pick a city below.'
       );
       return;
     }
@@ -160,8 +160,8 @@ export default function App() {
     setGpsStatus('locating');
     setGpsStatusNote(
       profileRef.current.language === 'hi'
-        ? 'सटीक GPS क्षेत्र और लाइव AQI खोज रहे हैं...'
-        : 'Pinpointing your exact GPS neighborhood and live AQI...'
+        ? 'GPS स्थान खोज रहे हैं...'
+        : 'Pinpointing your GPS location...'
     );
 
     navigator.geolocation.getCurrentPosition(
@@ -182,11 +182,7 @@ export default function App() {
 
         setProfile((prev) => ({ ...prev, location: immediateLocation }));
         setGpsStatus('locked');
-        setGpsStatusNote(
-          currentLang === 'hi'
-            ? 'GPS निर्देशांक मिल गए — सटीक मोहल्ला/क्षेत्र की पुष्टि की जा रही है...'
-            : 'GPS coordinates locked — resolving your exact street & neighborhood...'
-        );
+        setGpsStatusNote(null);
 
         geoAbortRef.current?.abort();
         const controller = new AbortController();
@@ -223,14 +219,14 @@ export default function App() {
           denied
             ? currentLang === 'hi'
               ? isAutomatic
-                ? 'GPS अनुमति अस्वीकृत है। लाइव स्थान AQI के लिए "मेरा GPS स्थान लें" दबाएं या अपना शहर खोजें।'
-                : 'GPS अनुमति अस्वीकृत है। कृपया ब्राउज़र साइट सेटिंग्स में लोकेशन चालू करें या शहर खोजें।'
+                ? 'GPS अनुमति बंद है। शहर चुनें या लोकेशन चालू करें।'
+                : 'GPS अनुमति अस्वीकृत है। शहर चुनें या सेटिंग्स से अनुमति दें।'
               : isAutomatic
-              ? 'Location permission is blocked. Click "Use My GPS" after enabling location, or search your city below.'
-              : 'Location permission denied. Allow location access in browser settings or search your city below.'
+              ? 'Location blocked. Enable GPS or search your city below.'
+              : 'Location denied. Allow access in settings or pick a city below.'
             : currentLang === 'hi'
-            ? 'GPS सिग्नल नहीं मिल सका। नीचे से अपना शहर चुनें या पुनः प्रयास करें।'
-            : 'Could not acquire GPS fix right now. Retry GPS or pick your city below.'
+            ? 'GPS सिग्नल नहीं मिला। नीचे से शहर चुनें।'
+            : 'GPS fix failed. Retry or pick a city below.'
         );
       },
       { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 }
@@ -256,8 +252,8 @@ export default function App() {
             setGpsStatus('denied');
             setGpsStatusNote(
               profileRef.current.language === 'hi'
-                ? 'ब्राउज़र में GPS लोकेशन ब्लॉक है। क्षेत्र का लाइव AQI देखने के लिए शहर खोजें या अनुमति दें।'
-                : 'Location access is blocked in your browser. Enable it or search your city to check local AQI.'
+                ? 'GPS ब्लॉक है। स्थानीय AQI के लिए शहर खोजें।'
+                : 'Location blocked. Search your city for local AQI.'
             );
             return;
           }
@@ -692,7 +688,7 @@ export default function App() {
               <strong className="font-display text-[#E6EDF7]">VayuSaathi</strong> · {t(lang, 'generalGuidanceNote')}
             </span>
             <span>
-              Live global & Indian air quality via Open-Meteo (CAMS/ECMWF) · No indoor sensor connected
+              Open-Meteo (CAMS) · No indoor sensor
             </span>
           </div>
         </footer>

@@ -156,7 +156,7 @@ export function LiveGpsHealthBanner({
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#E6EDF7] break-words">
-                  {isHi ? 'आपका वर्तमान क्षेत्र: ' : 'Your Area: '}
+                  {isHi ? 'क्षेत्र: ' : 'Area: '}
                   <span className="text-[#38BDF8]">{exactLocationText}</span>
                 </p>
                 {gpsStatusNote ? (
@@ -301,8 +301,8 @@ export function LiveGpsHealthBanner({
                       <Bell className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {isHi
-                          ? 'ब्राउज़र पर भी चेतावनी भेजें'
-                          : 'Send Browser Health Alerts'}
+                          ? 'अलर्ट चालू करें'
+                          : 'Enable Alerts'}
                       </span>
                     </button>
                   ) : null}
@@ -310,7 +310,7 @@ export function LiveGpsHealthBanner({
                     href="#planner"
                     className="inline-flex min-h-[36px] items-center rounded-xl border border-white/25 bg-black/25 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-black/40 transition-colors"
                   >
-                    {isHi ? 'व्यक्तिगत सुरक्षा योजना देखें' : 'View Protective Plan'}
+                    {isHi ? 'योजना देखें' : 'View Plan'}
                   </a>
                 </div>
               </div>

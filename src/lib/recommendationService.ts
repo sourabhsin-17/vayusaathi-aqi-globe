@@ -7,8 +7,8 @@ import type {
   HouseholdProfile,
 } from '../types/vayu';
 
-const ADVISORY_TIMEOUT_MS = 30000;
-const ASSISTANT_TIMEOUT_MS = 20000;
+const ADVISORY_TIMEOUT_MS = 50000;
+const ASSISTANT_TIMEOUT_MS = 35000;
 
 async function postJsonSafe(
   url: string,
