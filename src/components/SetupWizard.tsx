@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   Eye,
   Globe2,
   LocateFixed,
@@ -11,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import { searchGlobalCities } from '../lib/airQualityService';
-import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
 import { getLocationVisualAsset } from '../lib/cityMedia';
 import {
   buildFallbackCoordinateLocation,
@@ -19,8 +17,6 @@ import {
 } from '../lib/geolocationService';
 import { t } from '../lib/i18n';
 import {
-  GLOBAL_QUICK_PICK_CITIES,
-  QUICK_PICK_CITIES,
   SAMPLE_PERSONAS,
   type SamplePersona,
 } from '../lib/personas';
@@ -452,54 +448,6 @@ export function SetupWizard({
                 ) : null}
               </div>
 
-              {/* Quick-Pick India & Global Cities */}
-              <div className="space-y-3">
-                <p className="text-xs font-semibold text-[#9FB0C7]">{t(lang, 'quickPickTitle')}</p>
-                <div className="flex flex-wrap gap-2">
-                  {QUICK_PICK_CITIES.map((city) => {
-                    const selected = profile.location.id === city.id;
-                    return (
-                      <button
-                        key={city.id}
-                        type="button"
-                        onClick={() => onChangeProfile({ ...profile, location: city })}
-                        aria-pressed={selected}
-                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          selected
-                            ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322]'
-                            : 'border-white/12 bg-[#0C1322]/85 text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947]'
-                        }`}
-                      >
-                        {selected ? <Check className="h-3.5 w-3.5 text-[#0C1322]" aria-hidden="true" /> : null}
-                        <span>{city.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {GLOBAL_QUICK_PICK_CITIES.map((city) => {
-                    const selected = profile.location.id === city.id;
-                    return (
-                      <button
-                        key={city.id}
-                        type="button"
-                        onClick={() => onChangeProfile({ ...profile, location: city })}
-                        aria-pressed={selected}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          selected
-                            ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322]'
-                            : 'border-white/12 bg-[#101A2C] text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947]'
-                        }`}
-                      >
-                        {selected ? <Check className="h-3.5 w-3.5 text-[#0C1322]" aria-hidden="true" /> : null}
-                        <span>{city.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Interactive Map & 3D Globe Explorer */}
               <div className="border-t border-white/10 pt-4 space-y-3">
                 <button
@@ -528,42 +476,6 @@ export function SetupWizard({
                     lang={lang}
                   />
                 ) : null}
-              </div>
-
-              {/* Direct Grouped Dropdown */}
-              <div className="space-y-2 border-t border-white/10 pt-4">
-                <label htmlFor="all-monitored-select" className="block text-xs font-semibold text-[#9FB0C7]">
-                  {lang === 'hi'
-                    ? `सभी ${ALL_MONITORED_CITIES.length} शहर`
-                    : `All ${ALL_MONITORED_CITIES.length} monitored cities`}
-                </label>
-                <select
-                  id="all-monitored-select"
-                  value={ALL_MONITORED_CITIES.some((c) => c.id === profile.location.id) ? profile.location.id : ''}
-                  onChange={(e) => {
-                    const found = ALL_MONITORED_CITIES.find((c) => c.id === e.target.value);
-                    if (found) onChangeProfile({ ...profile, location: found });
-                  }}
-                  className="w-full min-h-[42px] rounded-xl border border-white/12 bg-[#0C1322] px-3 text-sm text-[#E6EDF7] focus:border-[#38BDF8] focus:outline-none"
-                >
-                  <option value="" disabled>
-                    {lang === 'hi' ? 'शहर चुनें...' : 'Select any monitored city...'}
-                  </option>
-                  <optgroup label={lang === 'hi' ? 'भारत (India)' : 'India'}>
-                    {ALL_MONITORED_CITIES.filter((c) => c.countryGroup === 'India').map((city) => (
-                      <option key={city.id} value={city.id}>
-                        {city.name}, {city.state} ({city.region})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={lang === 'hi' ? 'विश्व (Worldwide)' : 'Worldwide'}>
-                    {ALL_MONITORED_CITIES.filter((c) => c.countryGroup === 'World').map((city) => (
-                      <option key={city.id} value={city.id}>
-                        {city.name}, {city.state} ({city.region})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
               </div>
             </div>
           );

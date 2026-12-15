@@ -4,7 +4,7 @@ export const UI_TEXT: Record<Language, Record<string, string>> = {
   en: {
     brandName: 'VayuSaathi',
     navOverview: 'Live Air',
-    navAllCities: 'Cities',
+    navAllCities: 'City Search',
     navMapGlobe: 'Map & Globe',
     navPlanner: 'Daily Plan',
     navAlternatives: 'Commute',
@@ -104,7 +104,7 @@ export const UI_TEXT: Record<Language, Record<string, string>> = {
   hi: {
     brandName: 'वायुसाथी (VayuSaathi)',
     navOverview: 'लाइव हवा',
-    navAllCities: 'शहर',
+    navAllCities: 'शहर खोज',
     navMapGlobe: 'मानचित्र व ग्लोब',
     navPlanner: 'दैनिक योजना',
     navAlternatives: 'सफर',

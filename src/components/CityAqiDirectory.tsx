@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpDown, Globe, Radio, RefreshCw, Search, X } from 'lucide-react';
-import {
-  ALL_MONITORED_CITIES,
-  ALL_WORLD_REGIONS,
-  GLOBAL_REGIONS,
-  INDIA_REGIONS,
-  type MonitoredCityMeta,
-  type WorldRegion,
-} from '../lib/aqiCities';
+import { ArrowUpDown, Radio, Search, X } from 'lucide-react';
+import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
 import {
   fetchBatchCitiesLiveAqi,
   formatFreshnessLabel,
@@ -24,21 +17,26 @@ interface CityAqiDirectoryProps {
   lang: Language;
 }
 
-type SortMode = 'name' | 'aqi_desc' | 'aqi_asc';
-type ScopeTab = 'all' | 'India' | 'World';
-type RegionOrCapitalFilter = 'ALL' | 'CAPITALS' | WorldRegion;
+type SortMode = 'relevance' | 'name' | 'aqi_desc' | 'aqi_asc';
+
+function isNearMatch(a: IndianLocation, b: IndianLocation): boolean {
+  if (a.id === b.id) return true;
+  const sameName = a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+  const nearCoords =
+    Math.abs(a.latitude - b.latitude) < 0.25 &&
+    Math.abs(a.longitude - b.longitude) < 0.25;
+  return sameName && nearCoords;
+}
 
 export function CityAqiDirectory({
   selectedLocation,
   onSelectLocation,
   lang,
 }: CityAqiDirectoryProps) {
-  const [scopeTab, setScopeTab] = useState<ScopeTab>('all');
-  const [regionFilter, setRegionFilter] = useState<RegionOrCapitalFilter>('CAPITALS');
   const [searchText, setSearchText] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('name');
+  const [sortMode, setSortMode] = useState<SortMode>('relevance');
   const [readingsById, setReadingsById] = useState<Record<string, LiveCityAqiEntry>>({});
-  const [loading, setLoading] = useState(false);
+  const [loadingAqi, setLoadingAqi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -58,53 +56,86 @@ export function CityAqiDirectory({
     };
   }, []);
 
-  const visibleRegions = useMemo(() => {
-    if (scopeTab === 'India') return INDIA_REGIONS;
-    if (scopeTab === 'World') return GLOBAL_REGIONS;
-    return ALL_WORLD_REGIONS;
-  }, [scopeTab]);
+  const trimmedQuery = searchText.trim();
+  const isQueryActive = trimmedQuery.length > 0;
 
-  // Reset regionFilter smoothly when changing continent scope tab
-  const handleChangeScope = (next: ScopeTab) => {
-    setScopeTab(next);
-    if (next === 'India') {
-      if (regionFilter !== 'ALL' && regionFilter !== 'CAPITALS' && !INDIA_REGIONS.includes(regionFilter)) {
-        setRegionFilter('CAPITALS');
-      }
-    } else if (next === 'World') {
-      if (regionFilter !== 'ALL' && !GLOBAL_REGIONS.includes(regionFilter as WorldRegion)) {
-        setRegionFilter('Europe');
-      }
+  // Automatic debounced Open-Meteo global geocoding lookup when typing 2+ characters
+  useEffect(() => {
+    if (trimmedQuery.length < 2) {
+      searchAbortRef.current?.abort();
+      setGlobalLookupResults([]);
+      setGlobalLookupLoading(false);
+      setGlobalLookupSearched(false);
+      return;
     }
-  };
 
-  const baseFilteredCities = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    const list = ALL_MONITORED_CITIES.filter((city) => {
-      if (scopeTab !== 'all' && city.countryGroup !== scopeTab) return false;
-      // When typing a search query, search across the entire active scope automatically!
-      if (!q && regionFilter === 'CAPITALS' && !city.capitalLabel) return false;
-      if (!q && regionFilter !== 'ALL' && regionFilter !== 'CAPITALS' && city.region !== regionFilter) {
-        return false;
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    const timer = window.setTimeout(async () => {
+      setGlobalLookupLoading(true);
+      setError(null);
+      try {
+        const hits = await searchGlobalCities(trimmedQuery, {
+          scope: 'all',
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setGlobalLookupResults(hits);
+          setGlobalLookupSearched(true);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : 'City search failed.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setGlobalLookupLoading(false);
+        }
       }
-      if (!q) return true;
-      return (
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmedQuery]);
+
+  const localMatchedCities = useMemo(() => {
+    if (!isQueryActive) return [];
+    const q = trimmedQuery.toLowerCase();
+    const matches = ALL_MONITORED_CITIES.filter(
+      (city) =>
         city.name.toLowerCase().includes(q) ||
         city.state.toLowerCase().includes(q) ||
         city.region.toLowerCase().includes(q) ||
-        city.stationNetwork.toLowerCase().includes(q) ||
         (city.capitalLabel ? city.capitalLabel.toLowerCase().includes(q) : false)
-      );
-    });
-    return [...list].sort((a, b) => a.name.localeCompare(b.name));
-  }, [scopeTab, regionFilter, searchText]);
+    );
 
-  const filteredCities = useMemo(() => {
-    if (sortMode === 'name') {
-      return baseFilteredCities;
+    return [...matches].sort((a, b) => {
+      const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+      const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+      return aStarts - bStarts || a.name.localeCompare(b.name);
+    });
+  }, [isQueryActive, trimmedQuery]);
+
+  const matchedCities = useMemo(() => {
+    if (!isQueryActive) return [];
+
+    const combined: Array<IndianLocation & { capitalLabel?: string }> = [...localMatchedCities];
+    for (const hit of globalLookupResults) {
+      if (!combined.some((existing) => isNearMatch(existing, hit))) {
+        combined.push(hit);
+      }
     }
-    const sorted = [...baseFilteredCities];
-    if (sortMode === 'aqi_desc') {
+
+    const capped = combined.slice(0, 24);
+    if (sortMode === 'relevance') {
+      return capped;
+    }
+
+    const sorted = [...capped];
+    if (sortMode === 'name') {
+      sorted.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortMode === 'aqi_desc') {
       sorted.sort((a, b) => {
         const ra = readingsById[a.id]?.usAqi ?? -1;
         const rb = readingsById[b.id]?.usAqi ?? -1;
@@ -118,24 +149,19 @@ export function CityAqiDirectory({
       });
     }
     return sorted;
-  }, [baseFilteredCities, sortMode, readingsById]);
+  }, [isQueryActive, localMatchedCities, globalLookupResults, sortMode, readingsById]);
 
-  const loadedVisibleCount = useMemo(
-    () => baseFilteredCities.reduce((acc, c) => (readingsById[c.id] ? acc + 1 : acc), 0),
-    [baseFilteredCities, readingsById]
-  );
-
-  const loadRegionStations = useCallback(
-    async (citiesToLoad: MonitoredCityMeta[], forceRefresh = false) => {
+  const loadStationsBatch = useCallback(
+    async (citiesToLoad: IndianLocation[], forceRefresh = false) => {
       if (citiesToLoad.length === 0) return;
       batchAbortRef.current?.abort();
       const controller = new AbortController();
       batchAbortRef.current = controller;
 
       citiesToLoad.forEach((c) => attemptedIdsRef.current.add(c.id));
-
-      setLoading(true);
+      setLoadingAqi(true);
       setError(null);
+
       try {
         const batch = await fetchBatchCitiesLiveAqi(citiesToLoad, {
           forceRefresh,
@@ -150,95 +176,32 @@ export function CityAqiDirectory({
         setError(
           err instanceof Error
             ? err.message
-            : 'Unable to load live AQI station batch.'
+            : 'Unable to load live AQI for matching cities.'
         );
       } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          setLoadingAqi(false);
         }
       }
     },
     []
   );
 
+  // Fetch live AQI only for cities matching the user's active search query
   useEffect(() => {
-    const targetList =
-      regionFilter === 'ALL' && searchText.trim().length === 0
-        ? baseFilteredCities.slice(0, 20)
-        : regionFilter === 'CAPITALS'
-        ? baseFilteredCities.slice(0, 36)
-        : baseFilteredCities.slice(0, 24);
-
-    const missingCities = targetList.filter(
+    if (!isQueryActive || matchedCities.length === 0) return;
+    const missingCities = matchedCities.filter(
       (c) => !readingsById[c.id] && !attemptedIdsRef.current.has(c.id)
     );
     if (missingCities.length > 0) {
-      void loadRegionStations(missingCities, false);
+      void loadStationsBatch(missingCities, false);
     }
-  }, [regionFilter, searchText, baseFilteredCities, readingsById, loadRegionStations]);
+  }, [isQueryActive, matchedCities, readingsById, loadStationsBatch]);
 
-  const handleLoadAllVisible = () => {
-    baseFilteredCities.forEach((c) => attemptedIdsRef.current.delete(c.id));
-    void loadRegionStations(baseFilteredCities, true);
+  const handleRetryAqi = () => {
+    matchedCities.forEach((c) => attemptedIdsRef.current.delete(c.id));
+    void loadStationsBatch(matchedCities, true);
   };
-
-  const handleGlobalSearch = async () => {
-    const trimmed = searchText.trim();
-    if (trimmed.length < 2) return;
-    searchAbortRef.current?.abort();
-    const controller = new AbortController();
-    searchAbortRef.current = controller;
-
-    setGlobalLookupLoading(true);
-    setGlobalLookupSearched(false);
-    setError(null);
-    try {
-      const hits = await searchGlobalCities(trimmed, {
-        scope: 'all',
-        signal: controller.signal,
-      });
-      if (!controller.signal.aborted) {
-        setGlobalLookupResults(hits);
-        setGlobalLookupSearched(true);
-      }
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setError(err instanceof Error ? err.message : 'Global geocoding search failed.');
-    } finally {
-      if (!controller.signal.aborted) {
-        setGlobalLookupLoading(false);
-      }
-    }
-  };
-
-  const indiaCount = useMemo(
-    () => ALL_MONITORED_CITIES.filter((c) => c.countryGroup === 'India').length,
-    []
-  );
-  const capitalsCount = useMemo(
-    () => ALL_MONITORED_CITIES.filter((c) => Boolean(c.capitalLabel)).length,
-    []
-  );
-  const worldCount = useMemo(
-    () => ALL_MONITORED_CITIES.filter((c) => c.countryGroup === 'World').length,
-    []
-  );
-
-  const regionCounts = useMemo(() => {
-    const counts: Record<string, number> = {
-      CAPITALS: capitalsCount,
-      ALL:
-        scopeTab === 'all'
-          ? ALL_MONITORED_CITIES.length
-          : scopeTab === 'India'
-          ? indiaCount
-          : worldCount,
-    };
-    ALL_WORLD_REGIONS.forEach((r) => {
-      counts[r] = ALL_MONITORED_CITIES.filter((c) => c.region === r).length;
-    });
-    return counts;
-  }, [scopeTab, indiaCount, capitalsCount, worldCount]);
 
   return (
     <section
@@ -247,14 +210,14 @@ export function CityAqiDirectory({
       className="obsidian-surface rounded-3xl p-5 sm:p-7 space-y-5"
     >
       {/* Section Header */}
-      <div className="flex flex-col gap-4 border-b border-white/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-            02. {lang === 'hi' ? 'वैश्विक और भारतीय AQI नेटवर्क' : 'Global & India Airshed Directory'}
-            {filteredCities.length > 0 ? (
+            02. {lang === 'hi' ? 'शहर खोज' : 'City Search'}
+            {isQueryActive && matchedCities.length > 0 ? (
               <span className="text-[#9FB0C7]">
                 {' '}
-                · {loadedVisibleCount}/{filteredCities.length} {lang === 'hi' ? 'लाइव' : 'live'}
+                · {matchedCities.length} {lang === 'hi' ? 'परिणाम' : 'found'}
               </span>
             ) : null}
           </p>
@@ -264,227 +227,79 @@ export function CityAqiDirectory({
               id="all-cities-heading"
               className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display"
             >
-              {lang === 'hi'
-                ? `दुनिया और भारत के ${ALL_MONITORED_CITIES.length} शहर`
-                : `Worldwide & India Network (${ALL_MONITORED_CITIES.length} Cities)`}
+              {lang === 'hi' ? 'किसी भी शहर का लाइव AQI खोजें' : 'Search Any City Live AQI'}
             </h2>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLoadAllVisible}
-          disabled={loading || filteredCities.length === 0}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0C1322] hover:bg-[#7DD3FC] disabled:opacity-60 whitespace-nowrap shrink-0"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 text-[#0C1322] ${loading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>
-            {loading
-              ? lang === 'hi'
-                ? 'लाइव डेटा लोड हो रहा है...'
-                : 'Fetching Live Stations...'
-              : lang === 'hi'
-              ? `दिख रहे ${filteredCities.length} शहरों का लाइव AQI जांचें`
-              : `Fetch Live AQI (${filteredCities.length} shown)`}
-          </span>
-        </button>
+        {isQueryActive && matchedCities.length > 1 ? (
+          <div className="inline-flex items-center gap-1.5 self-start sm:self-auto">
+            <ArrowUpDown className="h-3.5 w-3.5 text-[#9FB0C7]" aria-hidden="true" />
+            <select
+              aria-label="Sort matching cities"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              className="min-h-[38px] rounded-xl border border-white/12 bg-[#0C1322] px-2.5 text-xs font-medium text-[#E6EDF7]"
+            >
+              <option value="relevance">
+                {lang === 'hi' ? 'सबसे सटीक पहले' : 'Sort: Best Match'}
+              </option>
+              <option value="name">
+                {lang === 'hi' ? 'नाम (A–Z)' : 'Sort: Name (A–Z)'}
+              </option>
+              <option value="aqi_desc">
+                {lang === 'hi' ? 'सबसे अधिक AQI पहले' : 'Sort: Highest AQI'}
+              </option>
+              <option value="aqi_asc">
+                {lang === 'hi' ? 'सबसे साफ हवा पहले' : 'Sort: Cleanest AQI'}
+              </option>
+            </select>
+          </div>
+        ) : null}
       </div>
 
-      {/* Scope Bar (All Worldwide | India | Global) + Region Tabs + Search + Sort */}
-      <div className="space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Geographic Scope Filter */}
-          <div
-            role="group"
-            aria-label="Geographic scope"
-            className="inline-flex items-center rounded-xl border border-white/12 bg-[#0C1322] p-1 self-start"
+      {/* Focused Search Bar */}
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9FB0C7]"
+          aria-hidden="true"
+        />
+        <input
+          id="city-directory-search"
+          type="text"
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            if (!e.target.value.trim()) {
+              setGlobalLookupResults([]);
+              setGlobalLookupSearched(false);
+              setError(null);
+            }
+          }}
+          placeholder={
+            lang === 'hi'
+              ? 'शहर का नाम लिखें (जैसे Delhi, Mumbai, Tokyo, Paris)...'
+              : 'Type a city name (e.g. Delhi, Mumbai, Tokyo, Paris)...'
+          }
+          aria-label={lang === 'hi' ? 'शहर का नाम खोजें' : 'Search city name'}
+          className="min-h-[46px] w-full rounded-xl border border-white/15 bg-[#0C1322] pl-10 pr-10 text-sm text-[#E6EDF7] placeholder:text-[#9FB0C7]/70 focus:border-[#38BDF8] focus:bg-[#142138] focus:outline-none"
+        />
+        {searchText ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchText('');
+              setGlobalLookupResults([]);
+              setGlobalLookupSearched(false);
+              setError(null);
+            }}
+            aria-label={lang === 'hi' ? 'खोज साफ़ करें' : 'Clear city search'}
+            className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#9FB0C7] hover:bg-white/10 hover:text-white"
           >
-            {([
-              { key: 'all' as const, labelEn: `World & India (${ALL_MONITORED_CITIES.length})`, labelHi: `दुनिया व भारत (${ALL_MONITORED_CITIES.length})` },
-              { key: 'India' as const, labelEn: `India (${indiaCount})`, labelHi: `भारत (${indiaCount})` },
-              { key: 'World' as const, labelEn: `Global (${worldCount})`, labelHi: `विश्व (${worldCount})` },
-            ]).map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleChangeScope(item.key)}
-                className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  scopeTab === item.key
-                    ? 'bg-[#182947] text-[#38BDF8]'
-                    : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
-                }`}
-              >
-                {lang === 'hi' ? item.labelHi : item.labelEn}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative min-w-[240px] flex-1 sm:flex-initial">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9FB0C7]"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchText}
-                onChange={(e) => {
-                  setSearchText(e.target.value);
-                  setGlobalLookupResults([]);
-                  setGlobalLookupSearched(false);
-                }}
-                placeholder={
-                  lang === 'hi'
-                    ? 'कोई भी शहर, राज्य या देश खोजें...'
-                    : 'Filter city, country, or region...'
-                }
-                aria-label="Filter monitored cities"
-                className="min-h-[40px] w-full rounded-xl border border-white/12 bg-[#0C1322] pl-8 pr-9 text-xs text-[#E6EDF7] placeholder:text-[#9FB0C7]/70 focus:border-[#38BDF8] focus:bg-[#142138] focus:outline-none"
-              />
-              {searchText ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchText('');
-                    setGlobalLookupResults([]);
-                    setGlobalLookupSearched(false);
-                  }}
-                  aria-label={lang === 'hi' ? 'फ़िल्टर साफ़ करें' : 'Clear city filter'}
-                  className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#9FB0C7] hover:bg-white/10 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-
-            {searchText.trim().length >= 2 ? (
-              <button
-                type="button"
-                onClick={() => void handleGlobalSearch()}
-                disabled={globalLookupLoading}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#38BDF8]/45 bg-[#182947] px-3 py-1.5 text-xs font-semibold text-[#38BDF8] hover:bg-[#1C1F52] whitespace-nowrap shrink-0"
-              >
-                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {globalLookupLoading
-                    ? lang === 'hi'
-                      ? 'खोज रहे हैं...'
-                      : 'Searching...'
-                    : lang === 'hi'
-                    ? 'पूरे विश्व में खोजें'
-                    : 'Search Worldwide'}
-                </span>
-              </button>
-            ) : null}
-
-            <div className="inline-flex items-center gap-1.5">
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#9FB0C7]" aria-hidden="true" />
-              <select
-                aria-label="Sort cities"
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="min-h-[38px] rounded-xl border border-white/12 bg-[#0C1322] px-2.5 text-xs font-medium text-[#E6EDF7]"
-              >
-                <option value="name">
-                  {lang === 'hi' ? 'नाम (A–Z)' : 'Sort: Name (A–Z)'}
-                </option>
-                <option value="aqi_desc">
-                  {lang === 'hi' ? 'सबसे अधिक AQI पहले' : 'Sort: Highest AQI'}
-                </option>
-                <option value="aqi_asc">
-                  {lang === 'hi' ? 'सबसे साफ हवा पहले' : 'Sort: Cleanest AQI'}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Region Filter Strip */}
-        <div
-          role="tablist"
-          aria-label="Filter monitored cities by region"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {(scopeTab === 'World'
-            ? ([...visibleRegions, 'ALL'] as const)
-            : (['CAPITALS', ...visibleRegions, 'ALL'] as const)
-          ).map((region) => {
-            const active = regionFilter === region && searchText.trim().length === 0;
-            const label =
-              region === 'CAPITALS'
-                ? lang === 'hi'
-                  ? `भारत की सभी राजधानियाँ (${regionCounts.CAPITALS})`
-                  : `All India Capitals (${regionCounts.CAPITALS})`
-                : region === 'ALL'
-                ? lang === 'hi'
-                  ? `सभी (${regionCounts.ALL})`
-                  : `All (${regionCounts.ALL})`
-                : `${region} (${regionCounts[region]})`;
-            return (
-              <button
-                key={region}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setSearchText('');
-                  setGlobalLookupResults([]);
-                  setRegionFilter(region);
-                }}
-                className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322]'
-                    : 'border-white/10 bg-[#0C1322]/80 text-[#E6EDF7] hover:bg-[#182947]'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
-
-      {/* Live Worldwide Geocoding Lookup Results */}
-      {globalLookupSearched && globalLookupResults.length === 0 && !globalLookupLoading ? (
-        <p role="status" className="rounded-xl border border-white/10 bg-[#0C1322] px-4 py-3 text-xs text-[#9FB0C7]">
-          {lang === 'hi'
-            ? `"${searchText.trim()}" के लिए Open-Meteo वैश्विक खोज में कोई परिणाम नहीं मिला।`
-            : `No locations found worldwide for "${searchText.trim()}".`}
-        </p>
-      ) : null}
-      {globalLookupResults.length > 0 ? (
-        <div className="rounded-2xl border border-[#5DCAA5]/35 bg-[#1D9E75]/12 p-4 space-y-2.5">
-          <p className="text-xs font-semibold text-[#5DCAA5]">
-            {lang === 'hi'
-              ? `"${searchText.trim()}" के लिए Open-Meteo वैश्विक परिणाम (क्लिक करके चुनें):`
-              : `Open-Meteo Worldwide Results for "${searchText.trim()}" (click to inspect live air):`}
-          </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {globalLookupResults.map((hit) => (
-              <button
-                key={hit.id}
-                type="button"
-                onClick={() => {
-                  onSelectLocation(hit);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/12 bg-[#0C1322] px-3.5 py-2.5 text-left text-xs hover:border-[#38BDF8]"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-bold text-[#E6EDF7]">{hit.name}</p>
-                  <p className="truncate text-[#9FB0C7]">{hit.state}</p>
-                </div>
-                <span className="font-mono-tabular text-[11px] font-semibold text-[#38BDF8] shrink-0">
-                  Inspect →
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       {/* Explicit Error State with Retry */}
       {error ? (
@@ -495,7 +310,7 @@ export function CityAqiDirectory({
           <span>{error}</span>
           <button
             type="button"
-            onClick={handleLoadAllVisible}
+            onClick={handleRetryAqi}
             className="font-semibold text-[#38BDF8] underline hover:no-underline"
           >
             {lang === 'hi' ? 'पुनः प्रयास करें' : 'Retry live fetch'}
@@ -503,33 +318,34 @@ export function CityAqiDirectory({
         </div>
       ) : null}
 
-      {/* Cities Grid */}
-      {filteredCities.length === 0 ? (
-        <div className="rounded-2xl border border-white/12 bg-[#0C1322]/80 p-6 text-center space-y-3 text-xs text-[#9FB0C7]">
-          <p>
-            {lang === 'hi'
-              ? 'क्युुरेटेड सूची में कोई मेल खाने वाला शहर नहीं मिला।'
-              : 'No curated hub matches that name—you can query every town & city worldwide via Open-Meteo.'}
-          </p>
-          {searchText.trim().length >= 2 ? (
-            <button
-              type="button"
-              onClick={() => void handleGlobalSearch()}
-              disabled={globalLookupLoading}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0C1322] hover:bg-[#7DD3FC]"
-            >
-              <Globe className="h-3.5 w-3.5 text-[#0C1322]" aria-hidden="true" />
-              <span>
-                {lang === 'hi'
-                  ? `दुनिया भर में "${searchText.trim()}" खोजें`
-                  : `Find "${searchText.trim()}" anywhere on Earth`}
-              </span>
-            </button>
-          ) : null}
-        </div>
+      {/* Search-Driven Results: Hidden until user types a city name */}
+      {!isQueryActive ? (
+        <p className="rounded-2xl border border-white/10 bg-[#0C1322]/70 px-4 py-5 text-center text-xs text-[#9FB0C7]">
+          {lang === 'hi'
+            ? 'ऊपर किसी भी शहर या कस्बे का नाम लिखें — मिलान वाले शहर और लाइव AQI तुरंत दिखेंगे।'
+            : 'Type any city or town name above to reveal matching cities and live AQI readings.'}
+        </p>
+      ) : (globalLookupLoading || loadingAqi) && matchedCities.length === 0 ? (
+        <p role="status" className="rounded-2xl border border-white/10 bg-[#0C1322]/70 px-4 py-5 text-center text-xs text-[#38BDF8]">
+          {lang === 'hi' ? `"${trimmedQuery}" खोजा जा रहा है...` : `Searching for "${trimmedQuery}"...`}
+        </p>
+      ) : matchedCities.length === 0 ? (
+        <p role="status" className="rounded-2xl border border-white/10 bg-[#0C1322]/70 px-4 py-5 text-center text-xs text-[#9FB0C7]">
+          {trimmedQuery.length < 2
+            ? lang === 'hi'
+              ? 'खोजने के लिए कम से कम 2 अक्षर लिखें।'
+              : 'Type at least 2 letters to search cities worldwide.'
+            : globalLookupSearched
+            ? lang === 'hi'
+              ? `"${trimmedQuery}" के लिए कोई शहर नहीं मिला। कृपया वर्तनी जांचें।`
+              : `No cities found for "${trimmedQuery}". Try another spelling.`
+            : lang === 'hi'
+            ? `"${trimmedQuery}" खोजा जा रहा है...`
+            : `Searching for "${trimmedQuery}"...`}
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredCities.map((city) => {
+          {matchedCities.map((city) => {
             const reading = readingsById[city.id];
             const isSelected = selectedLocation.id === city.id;
             const cpcbStyle = reading
@@ -630,8 +446,12 @@ export function CityAqiDirectory({
                       </p>
                     </div>
                   ) : (
-                    <p className="truncate text-[#9FB0C7]">
-                      {city.stationNetwork}
+                    <p className="truncate text-[#9FB0C7] font-mono-tabular">
+                      {loadingAqi
+                        ? lang === 'hi'
+                          ? 'लाइव AQI लोड हो रहा है...'
+                          : 'Loading live AQI...'
+                        : `${city.latitude.toFixed(2)}°, ${city.longitude.toFixed(2)}°`}
                     </p>
                   )}
                 </div>

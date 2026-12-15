@@ -1,6 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Columns2, Compass, Globe2, LocateFixed, MapPin } from 'lucide-react';
-import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
+import { Columns2, Globe2, LocateFixed, MapPin } from 'lucide-react';
 import {
   buildFallbackCoordinateLocation,
   resolveExactLocationFromCoords,
@@ -22,19 +21,6 @@ interface LocationExplorerProps {
 }
 
 type ExplorerMode = 'split' | 'map' | 'globe';
-
-const AIRSHED_SHOWCASE: Array<{
-  cityId: string;
-  tagEn: string;
-  tagHi: string;
-}> = [
-  { cityId: 'in-delhi', tagEn: 'Gangetic Basin · Delhi', tagHi: 'गंगा बेसिन · दिल्ली' },
-  { cityId: 'in-chennai', tagEn: 'Coastal Breeze · Chennai', tagHi: 'तटीय हवा · चेन्नई' },
-  { cityId: 'gl-zurich', tagEn: 'Alpine Clean · Zurich', tagHi: 'आल्प्स · ज्यूरिख' },
-  { cityId: 'gl-london', tagEn: 'Atlantic Hub · London', tagHi: 'लंदन' },
-  { cityId: 'gl-tokyo', tagEn: 'Pacific Bay · Tokyo', tagHi: 'टोक्यो' },
-  { cityId: 'gl-san-francisco', tagEn: 'Bay Breeze · San Francisco', tagHi: 'सैन फ्रांसिस्को' },
-];
 
 export function LocationExplorer({
   selectedLocation,
@@ -211,34 +197,6 @@ export function LocationExplorer({
             </span>
           </button>
         </div>
-      </div>
-
-      {/* Synced Airshed Flight Comparison Bar */}
-      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/12 bg-[#0C1322]/80 px-3.5 py-2.5">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#38BDF8] mr-1">
-          <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{lang === 'hi' ? 'वायु-क्षेत्र उड़ान तुलना:' : 'Fly & compare airsheds:'}</span>
-        </span>
-        {AIRSHED_SHOWCASE.map((item) => {
-          const city = ALL_MONITORED_CITIES.find((c) => c.id === item.cityId);
-          if (!city) return null;
-          const active = selectedLocation.id === city.id;
-          return (
-            <button
-              key={city.id}
-              type="button"
-              onClick={() => onSelectLocation(city)}
-              aria-pressed={active}
-              className={`min-h-[30px] rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322] font-semibold'
-                  : 'border-white/10 bg-[#101A2C] text-[#E6EDF7] hover:border-[#38BDF8]/60 hover:bg-[#182947]'
-              }`}
-            >
-              {lang === 'hi' ? item.tagHi : item.tagEn}
-            </button>
-          );
-        })}
       </div>
 
       {geoStatus ? (

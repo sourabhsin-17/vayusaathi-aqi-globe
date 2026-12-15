@@ -6,21 +6,17 @@ import {
   ChevronRight,
   Eye,
   Globe2,
-  MapPin,
   Pause,
   Play,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
-import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
 import { formatFreshnessLabel, searchGlobalCities } from '../lib/airQualityService';
 import { FEATURED_CITY_SLIDES, getLocationVisualAsset } from '../lib/cityMedia';
 import { CPCB_CATEGORY_STYLES, getUsAqiLabel } from '../lib/cpcb';
 import { t } from '../lib/i18n';
 import {
-  GLOBAL_QUICK_PICK_CITIES,
-  QUICK_PICK_CITIES,
   SAMPLE_PERSONAS,
   type SamplePersona,
 } from '../lib/personas';
@@ -352,43 +348,32 @@ export function CityHeroCarousel({
               )}
             </div>
 
-            {/* Thumbnail Rail */}
+            {/* Slide Indicator Dots */}
             <div
               role="tablist"
-              aria-label="Featured world and India city slides"
-              className="flex items-center gap-2 overflow-x-auto pb-0.5"
+              aria-label="Featured city slides"
+              className="flex items-center gap-1.5"
             >
               {FEATURED_CITY_SLIDES.map((slide, idx) => {
                 const isSlideActive = idx === slideIndex;
-                const isSelectedCity = slide.cityId === selected.id;
                 return (
-                  <motion.button
+                  <button
                     key={slide.cityId}
                     type="button"
                     role="tab"
                     aria-selected={isSlideActive}
-                    whileHover={reduceMotion ? undefined : { y: -2 }}
+                    aria-label={slide.title}
                     onClick={() => {
                       setAutoPlay(false);
                       setSlideIndex(idx);
                       onSelectLocation(slide.city);
                     }}
-                    className={`group flex min-h-[40px] items-center gap-2 rounded-xl border pr-3 pl-1.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`h-2 rounded-full transition-all ${
                       isSlideActive
-                        ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322] shadow-[0_0_20px_-4px_rgba(103,232,249,0.65)]'
-                        : isSelectedCity
-                        ? 'border-[#5DCAA5]/70 bg-[#182947]/90 text-[#5DCAA5] hover:bg-[#182947]'
-                        : 'border-white/12 bg-[#070B12]/80 text-[#E6EDF7] hover:bg-[#182947]'
+                        ? 'w-7 bg-[#38BDF8]'
+                        : 'w-2 bg-white/30 hover:bg-white/60'
                     }`}
-                  >
-                    <img
-                      src={slide.imageUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="h-7 w-7 rounded-lg object-cover shrink-0"
-                    />
-                    <span>{slide.title}</span>
-                  </motion.button>
+                  />
                 );
               })}
             </div>
@@ -648,8 +633,8 @@ export function CityHeroCarousel({
               href="#all-cities"
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#38BDF8] px-3 py-2 text-xs font-semibold text-[#0C1322] hover:bg-[#7DD3FC] whitespace-nowrap shrink-0"
             >
-              <MapPin className="h-3.5 w-3.5 text-[#0C1322]" aria-hidden="true" />
-              <span>{ALL_MONITORED_CITIES.length} Cities</span>
+              <Search className="h-3.5 w-3.5 text-[#0C1322]" aria-hidden="true" />
+              <span>{lang === 'hi' ? 'शहर खोजें' : 'Search Cities'}</span>
             </a>
             <a
               href="#map-globe"
@@ -671,71 +656,6 @@ export function CityHeroCarousel({
               />
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* Quick-Pick Bar: India & Global */}
-      <div className="obsidian-surface space-y-2 rounded-2xl px-4 py-3 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1.5 text-xs font-semibold text-[#9FB0C7]">
-              {lang === 'hi' ? 'भारत:' : 'India:'}
-            </span>
-            {QUICK_PICK_CITIES.map((city) => {
-              const active = selected.id === city.id;
-              return (
-                <button
-                  key={city.id}
-                  type="button"
-                  onClick={() => onSelectLocation(city)}
-                  aria-pressed={active}
-                  className={`min-h-[30px] rounded-lg border px-2.5 py-0.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322] font-semibold'
-                      : 'border-white/10 bg-[#0C1322]/80 text-[#E6EDF7] hover:bg-[#182947]'
-                  }`}
-                >
-                  {city.name}
-                </button>
-              );
-            })}
-          </div>
-
-          <a
-            href="#all-cities"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#38BDF8] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
-          >
-            <span>
-              {lang === 'hi'
-                ? `+ सभी ${ALL_MONITORED_CITIES.length}`
-                : `All ${ALL_MONITORED_CITIES.length}`}
-            </span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-          <span className="mr-1.5 text-xs font-semibold text-[#9FB0C7]">
-            {lang === 'hi' ? 'दुनिया:' : 'World:'}
-          </span>
-          {GLOBAL_QUICK_PICK_CITIES.map((city) => {
-            const active = selected.id === city.id;
-            return (
-              <button
-                key={city.id}
-                type="button"
-                onClick={() => onSelectLocation(city)}
-                aria-pressed={active}
-                className={`min-h-[30px] rounded-lg border px-2.5 py-0.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'border-[#38BDF8] bg-[#38BDF8] text-[#0C1322] font-semibold'
-                    : 'border-white/10 bg-[#0C1322]/80 text-[#E6EDF7] hover:bg-[#182947]'
-                }`}
-              >
-                {city.name}
-              </button>
-            );
-          })}
         </div>
       </div>
     </section>
