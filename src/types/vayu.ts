@@ -1,4 +1,5 @@
 export type Language = 'en' | 'hi';
+export type ThemeMode = 'dark' | 'light';
 
 export type CommuteMode =
   | 'walk'
@@ -76,7 +77,10 @@ export interface WeatherReadings {
   apparentTemperatureC?: number | null;
   humidityPct: number | null;
   windSpeedKmh: number | null;
+  windDirectionDeg?: number | null;
   windGustsKmh?: number | null;
+  surfacePressureHpa?: number | null;
+  visibilityMeters?: number | null;
   precipitationMm?: number | null;
   weatherCode?: number | null;
   weatherLabelEn?: string;
@@ -96,6 +100,10 @@ export interface HourlyForecastPoint {
   temperatureC: number | null;
   humidityPct: number | null;
   windSpeedKmh: number | null;
+  windDirectionDeg?: number | null;
+  surfacePressureHpa?: number | null;
+  visibilityMeters?: number | null;
+  precipitationMm?: number | null;
 }
 
 export interface TimeWindowSummary {
@@ -131,6 +139,14 @@ export interface GroundSensorCrossCheck {
   medianPm10: number | null;
   latestReadingIso: string | null;
   status: 'matched' | 'no_nearby_stations' | 'unavailable';
+  stations?: Array<{
+    id: number;
+    latitude: number;
+    longitude: number;
+    pm25: number | null;
+    pm10: number | null;
+    timestampIso: string | null;
+  }>;
 }
 
 export interface AqiVerificationReport {
@@ -161,6 +177,7 @@ export interface AirQualitySnapshot {
   dominantPollutant: string;
   hourly24: HourlyForecastPoint[];
   hourly48: HourlyForecastPoint[];
+  past24?: HourlyForecastPoint[];
   cleanestWindow: TimeWindowSummary;
   worstWindow: TimeWindowSummary;
   verification?: AqiVerificationReport;
@@ -309,3 +326,160 @@ export interface WhatIfResult {
   breakdown: WhatIfStepBreakdown[];
   assumptionsAndLimits: string;
 }
+
+// ---------- VayuSaathi Platform Intelligence & Persistence Types ----------
+
+export type SavedPlaceLabel = 'home' | 'office' | 'school' | 'custom';
+
+export interface SavedLocation {
+  id: string;
+  label: SavedPlaceLabel;
+  customName: string;
+  location: IndianLocation;
+  aqiThreshold: number;
+  pm25Threshold: number;
+  createdAtIso: string;
+}
+
+export interface AlertRuleConfig {
+  aqiThreshold: number;
+  pm25Threshold: number;
+  spikeDeltaPct: number;
+  morningForecastEnabled: boolean;
+  eveningSummaryEnabled: boolean;
+  severeWarningsEnabled: boolean;
+  browserPushEnabled: boolean;
+  quietHoursEnabled: boolean;
+}
+
+export interface AlertHistoryItem {
+  id: string;
+  eventKey: string;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  body: string;
+  locationName: string;
+  triggeredAtIso: string;
+  acknowledged: boolean;
+}
+
+export type FamilyMemberRole =
+  | 'adult'
+  | 'child'
+  | 'senior'
+  | 'outdoor_worker'
+  | 'sensitive';
+
+export interface CustomFamilyMember {
+  id: string;
+  name: string;
+  role: FamilyMemberRole;
+  activityPref: 'low' | 'moderate' | 'vigorous';
+  notes: string;
+}
+
+export type ReportCategory =
+  | 'garbage_burning'
+  | 'industrial_smoke'
+  | 'construction_dust'
+  | 'visible_pollution'
+  | 'unusual_smoke';
+
+export interface CommunityReport {
+  id: string;
+  category: ReportCategory;
+  title: string;
+  description: string;
+  latitude: number;
+  longitude: number;
+  locationName: string;
+  photoDataUrl: string | null;
+  status: 'reported' | 'under_review' | 'flagged';
+  upvotes: number;
+  duplicateClusterCount: number;
+  createdAtIso: string;
+}
+
+export interface FireHotspot {
+  id: string;
+  latitude: number;
+  longitude: number;
+  brightnessK: number | null;
+  frpMw: number | null;
+  confidence: 'low' | 'nominal' | 'high';
+  acqDateIso: string;
+  source: 'NASA EONET Satellite' | 'NASA FIRMS VIIRS';
+  title: string;
+  distanceKm: number;
+  bearingDeg: number;
+  upwindRisk: 'upwind' | 'crosswind' | 'distant';
+}
+
+export interface CleanAirRouteAlternative {
+  id: string;
+  profile: 'foot' | 'bicycle' | 'driving';
+  routeIndex: number;
+  durationSec: number;
+  distanceMeters: number;
+  avgPm25: number;
+  peakPm25: number;
+  avgUsAqi: number;
+  estimatedExposureIndex: number;
+  relativePctVsFastest: number;
+  geometryCoords: Array<[number, number]>; // [lon, lat]
+  waypointSamples: Array<{
+    lat: number;
+    lon: number;
+    pm25: number;
+    usAqi: number;
+  }>;
+  recommended: boolean;
+}
+
+export interface ForecastHorizonPoint {
+  horizonHours: 6 | 12 | 24 | 48;
+  targetIso: string;
+  targetLabel: string;
+  predictedUsAqi: number;
+  predictedPm25: number;
+  predictedPm10: number | null;
+  confidenceLowUsAqi: number;
+  confidenceHighUsAqi: number;
+  confidenceLowPm25: number;
+  confidenceHighPm25: number;
+  confidencePct: number;
+  camsBaselineUsAqi: number;
+  spikeRisk: 'low' | 'moderate' | 'high';
+  drivers: string[];
+}
+
+export interface HistoricalSeriesPoint {
+  timestampIso: string;
+  usAqi: number;
+  pm25: number;
+  pm10: number | null;
+  temperatureC: number | null;
+  humidityPct: number | null;
+  windSpeedKmh: number | null;
+  source: 'sqlite_recorded' | 'open_meteo_reanalysis';
+}
+
+export interface SourceContributorFactor {
+  id: string;
+  titleEn: string;
+  titleHi: string;
+  likelihood: 'possible_high' | 'possible_moderate' | 'low';
+  evidenceEn: string;
+  evidenceHi: string;
+}
+
+export interface ApiSourceHealth {
+  id: string;
+  name: string;
+  status: 'healthy' | 'degraded' | 'unconfigured';
+  latencyMs: number | null;
+  lastCheckedIso: string;
+  detail: string;
+}
+
+export type GlobePollutantLayer = 'usAqi' | 'pm25' | 'pm10' | 'no2' | 'o3' | 'so2' | 'co';

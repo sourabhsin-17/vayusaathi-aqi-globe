@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpDown, Radio, Search, X } from 'lucide-react';
+import { ArrowUpDown, GitCompare, Radio, Search, X } from 'lucide-react';
 import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
 import {
   fetchBatchCitiesLiveAqi,
@@ -36,6 +36,7 @@ export function CityAqiDirectory({
   const [searchText, setSearchText] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('relevance');
   const [readingsById, setReadingsById] = useState<Record<string, LiveCityAqiEntry>>({});
+  const [comparedCities, setComparedCities] = useState<IndianLocation[]>([]);
   const [loadingAqi, setLoadingAqi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -203,6 +204,19 @@ export function CityAqiDirectory({
     void loadStationsBatch(matchedCities, true);
   };
 
+  const toggleCompareCity = (city: IndianLocation) => {
+    setComparedCities((prev) => {
+      const exists = prev.some((c) => c.id === city.id);
+      if (exists) {
+        return prev.filter((c) => c.id !== city.id);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), city];
+      }
+      return [...prev, city];
+    });
+  };
+
   return (
     <section
       id="all-cities"
@@ -348,6 +362,7 @@ export function CityAqiDirectory({
           {matchedCities.map((city) => {
             const reading = readingsById[city.id];
             const isSelected = selectedLocation.id === city.id;
+            const isPinnedCompare = comparedCities.some((c) => c.id === city.id);
             const cpcbStyle = reading
               ? CPCB_CATEGORY_STYLES[reading.cpcb.categoryKey]
               : null;
@@ -360,20 +375,9 @@ export function CityAqiDirectory({
             });
 
             return (
-              <button
+              <div
                 key={city.id}
-                type="button"
-                onClick={() => {
-                  onSelectLocation({
-                    id: city.id,
-                    name: city.name,
-                    state: city.state,
-                    latitude: city.latitude,
-                    longitude: city.longitude,
-                  });
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 ${
+                className={`flex flex-col justify-between rounded-2xl border p-4 transition-all hover:-translate-y-0.5 ${
                   isSelected
                     ? 'border-[#38BDF8] bg-[#182947] text-[#E6EDF7] shadow-[0_0_24px_-8px_rgba(103,232,249,0.35)]'
                     : reading && cpcbStyle
@@ -381,85 +385,171 @@ export function CityAqiDirectory({
                     : 'border-white/10 bg-[#0C1322]/80 hover:border-[#38BDF8]/50 hover:bg-[#142138]'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={cityVisual.imageUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="h-10 w-10 rounded-xl object-cover shrink-0 border border-white/15"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[#E6EDF7]">
-                        {city.name}
-                      </p>
-                      <p className="truncate text-xs text-[#9FB0C7]">
-                        {city.state}
-                      </p>
-                      {city.capitalLabel ? (
-                        <p className="mt-0.5 truncate font-mono-tabular text-[10px] font-semibold text-[#5DCAA5]">
-                          ★ {city.capitalLabel}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectLocation({
+                      id: city.id,
+                      name: city.name,
+                      state: city.state,
+                      latitude: city.latitude,
+                      longitude: city.longitude,
+                    });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="flex flex-col text-left w-full"
+                >
+                  <div className="flex items-start justify-between gap-2.5 w-full">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={cityVisual.imageUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-10 w-10 rounded-xl object-cover shrink-0 border border-white/15"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#E6EDF7]">
+                          {city.name}
                         </p>
-                      ) : null}
+                        <p className="truncate text-xs text-[#9FB0C7]">
+                          {city.state}
+                        </p>
+                        {city.capitalLabel ? (
+                          <p className="mt-0.5 truncate font-mono-tabular text-[10px] font-semibold text-[#5DCAA5]">
+                            ★ {city.capitalLabel}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
+
+                    {reading && cpcbStyle ? (
+                      <div
+                        className={`rounded-xl px-2.5 py-1 text-right shrink-0 border ${
+                          isSelected
+                            ? 'border-[#38BDF8]/40 bg-[#0C1322] text-[#38BDF8]'
+                            : 'border-white/10 bg-[#0C1322] text-[#38BDF8]'
+                        }`}
+                      >
+                        <p className="font-mono-tabular text-base font-extrabold leading-none">
+                          {reading.usAqi}
+                        </p>
+                        <p className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-[#9FB0C7]">
+                          AQI
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-semibold shrink-0 text-[#38BDF8]">
+                        {lang === 'hi' ? 'चुनें →' : 'Inspect →'}
+                      </span>
+                    )}
                   </div>
 
-                  {reading && cpcbStyle ? (
-                    <div
-                      className={`rounded-xl px-2.5 py-1 text-right shrink-0 border ${
-                        isSelected
-                          ? 'border-[#38BDF8]/40 bg-[#0C1322] text-[#38BDF8]'
-                          : 'border-white/10 bg-[#0C1322] text-[#38BDF8]'
-                      }`}
-                    >
-                      <p className="font-mono-tabular text-base font-extrabold leading-none">
-                        {reading.usAqi}
-                      </p>
-                      <p className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-[#9FB0C7]">
-                        AQI
-                      </p>
-                    </div>
-                  ) : (
-                    <span className="text-[11px] font-semibold shrink-0 text-[#38BDF8]">
-                      {lang === 'hi' ? 'चुनें →' : 'Inspect →'}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px]">
-                  {reading && cpcbStyle ? (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-bold ${
-                            isSelected ? 'text-[#5DCAA5]' : cpcbStyle.badgeText
-                          }`}
-                        >
-                          {lang === 'hi' ? reading.cpcb.labelHi : reading.cpcb.labelEn}
-                        </span>
-                        <span className="font-mono-tabular text-[#E6EDF7]/90">
-                          PM2.5: <strong>{reading.pm25}</strong> µg/m³
-                        </span>
+                  <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] w-full">
+                    {reading && cpcbStyle ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-bold ${
+                              isSelected ? 'text-[#5DCAA5]' : cpcbStyle.badgeText
+                            }`}
+                          >
+                            {lang === 'hi' ? reading.cpcb.labelHi : reading.cpcb.labelEn}
+                          </span>
+                          <span className="font-mono-tabular text-[#E6EDF7]/90">
+                            PM2.5: <strong>{reading.pm25}</strong> µg/m³
+                          </span>
+                        </div>
+                        <p className="truncate text-[10px] font-mono-tabular text-[#9FB0C7]">
+                          {formatFreshnessLabel(reading.fetchedAtIso, lang, nowMs)}
+                        </p>
                       </div>
-                      <p className="truncate text-[10px] font-mono-tabular text-[#9FB0C7]">
-                        {formatFreshnessLabel(reading.fetchedAtIso, lang, nowMs)}
+                    ) : (
+                      <p className="truncate text-[#9FB0C7] font-mono-tabular">
+                        {loadingAqi
+                          ? lang === 'hi'
+                            ? 'लाइव AQI लोड हो रहा है...'
+                            : 'Loading live AQI...'
+                          : `${city.latitude.toFixed(2)}°, ${city.longitude.toFixed(2)}°`}
                       </p>
-                    </div>
-                  ) : (
-                    <p className="truncate text-[#9FB0C7] font-mono-tabular">
-                      {loadingAqi
+                    )}
+                  </div>
+                </button>
+
+                <div className="mt-2.5 flex justify-end border-t border-white/10 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleCompareCity(city)}
+                    aria-pressed={isPinnedCompare}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors ${
+                      isPinnedCompare
+                        ? 'bg-[#38BDF8] text-[#070B12]'
+                        : 'border border-white/10 bg-[#0C1322] text-[#9FB0C7] hover:border-[#38BDF8]/50 hover:text-[#E6EDF7]'
+                    }`}
+                  >
+                    <GitCompare className="h-3 w-3" aria-hidden="true" />
+                    <span>
+                      {isPinnedCompare
                         ? lang === 'hi'
-                          ? 'लाइव AQI लोड हो रहा है...'
-                          : 'Loading live AQI...'
-                        : `${city.latitude.toFixed(2)}°, ${city.longitude.toFixed(2)}°`}
-                    </p>
-                  )}
+                          ? 'तुलना में जुड़ा'
+                          : 'Comparing'
+                        : lang === 'hi'
+                        ? 'तुलना करें'
+                        : 'Compare'}
+                    </span>
+                  </button>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       )}
+
+      {/* Opt-in Side-by-Side Comparison Strip */}
+      {comparedCities.length > 0 ? (
+        <div className="rounded-2xl border border-[#38BDF8]/30 bg-[#0C1322]/90 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#38BDF8]">
+              <GitCompare className="h-4 w-4" aria-hidden="true" />
+              {lang === 'hi'
+                ? `चयनित शहर तुलना (${comparedCities.length}/3)`
+                : `Side-by-Side City Comparison (${comparedCities.length}/3)`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setComparedCities([])}
+              className="text-[11px] font-semibold text-[#9FB0C7] hover:text-[#E6EDF7]"
+            >
+              {lang === 'hi' ? 'साफ़ करें' : 'Clear comparison'}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {comparedCities.map((c) => {
+              const r = readingsById[c.id];
+              return (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between rounded-xl border border-white/10 bg-[#101A2C] px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <p className="truncate font-semibold text-[#E6EDF7]">{c.name}</p>
+                    <p className="truncate text-[10px] text-[#9FB0C7]">{c.state}</p>
+                    <p className="mt-1 font-mono-tabular text-[11px] text-[#9FB0C7]">
+                      PM2.5: <strong className="text-[#E6EDF7]">{r?.pm25 ?? '—'}</strong> · PM10:{' '}
+                      <strong className="text-[#E6EDF7]">{r?.pm10 ?? '—'}</strong>
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono-tabular text-xl font-bold text-[#38BDF8]">
+                      {r?.usAqi ?? '—'}
+                    </p>
+                    <p className="text-[9px] uppercase text-[#9FB0C7]">US AQI</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

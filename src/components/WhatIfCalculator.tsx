@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Calculator, Check, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { calculateWhatIfImpact } from '../lib/impactFormulas';
+import { calculateExposureScenarios } from '../lib/intelEngine';
 import type { AirQualitySnapshot, HouseholdProfile, WhatIfChoices } from '../types/vayu';
 
 interface WhatIfCalculatorProps {
@@ -36,7 +37,8 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
     [choices, snapshot, profile]
   );
 
-  // Scale weekly & monthly emission avoidance smoothly by chosen adherence days/week (baseline model uses 5 days/week)
+  const scenarios = useMemo(() => calculateExposureScenarios(snapshot), [snapshot]);
+
   const scaleFactor = adherenceDays / 5;
   const adjustedWeeklyCo2 = Number((result.weeklyCo2SavedKg * scaleFactor).toFixed(1));
   const adjustedMonthlyCo2 = Number((result.monthlyCo2SavedKg * scaleFactor).toFixed(1));
@@ -143,7 +145,7 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
     <section id="what-if" aria-label={t(lang, 'whatIfTitle')} className="space-y-4">
       <div>
         <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-          09. {isHi ? 'प्रभाव सिम्युलेटर' : 'Simulator'}
+          09. {isHi ? 'प्रभाव व जोखिम सिम्युलेटर' : 'What-If Exposure Simulator'}
         </p>
         <h2 className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display">
           {t(lang, 'whatIfTitle')}
@@ -151,7 +153,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
       </div>
 
       <div className="obsidian-surface rounded-3xl p-6 space-y-6">
-        {/* Preset Scenarios Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9FB0C7] mr-1">
@@ -181,7 +182,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
             </button>
           </div>
 
-          {/* Weekly Adherence Slider */}
           <div className="flex items-center gap-3 text-xs">
             <label htmlFor="adherence-days" className="font-semibold text-[#9FB0C7] whitespace-nowrap">
               {isHi ? 'सप्ताह के दिन:' : 'Days / week:'}{' '}
@@ -200,7 +200,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Interactive Switch Tiles */}
           <div className="space-y-3 lg:col-span-7">
             <p className="text-sm font-semibold text-[#E6EDF7]">
               {isHi ? 'दैनिक विकल्प चुनें:' : 'Daily choices:'}
@@ -254,7 +253,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
             </div>
           </div>
 
-          {/* Live Calculated Results + Visual Dose Meter */}
           <div
             aria-live="polite"
             className="flex flex-col justify-between rounded-2xl border border-[#38BDF8]/25 bg-[#182947] p-6 text-[#E6EDF7] lg:col-span-5"
@@ -282,7 +280,7 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
                   <span className="text-xs text-[#9FB0C7]">
                     {isHi ? `CO2 बचत (${adherenceDays} दिन/सप्ताह)` : `CO2 saved (${adherenceDays}d/wk)`}
                   </span>
-                  <p className="mt-1 text-3xl font-extrabold font-mono-tabular text-white">
+                  <p className="mt-1 text-3xl font-extrabold font-mono-tabular text-[#E6EDF7]">
                     {adjustedWeeklyCo2} <span className="text-sm font-semibold text-[#38BDF8]">kg/wk</span>
                   </p>
                   <p className="mt-0.5 text-[11px] font-mono-tabular text-[#9FB0C7]">
@@ -291,7 +289,6 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
                 </div>
               </div>
 
-              {/* Visual Before vs After Exposure Bar */}
               <div className="space-y-2 rounded-xl border border-white/12 bg-[#0C1322]/75 p-3.5 text-xs">
                 <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#9FB0C7]">
                   <span>{isHi ? 'सामान्य संपर्क' : 'Baseline routine dose'}</span>
@@ -321,49 +318,63 @@ export function WhatIfCalculator({ snapshot, profile }: WhatIfCalculatorProps) {
               className="mt-4 inline-flex min-h-[42px] items-center justify-between rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-bold text-[#0C1322] hover:bg-[#7DD3FC]"
             >
               <span>{t(lang, 'howCalculated')}</span>
-              {showFormulas ? (
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              )}
+              {showFormulas ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
             </button>
+          </div>
+        </div>
+
+        {/* Interactive Activity & Exposure Scenarios */}
+        <div className="border-t border-white/10 pt-5 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#38BDF8]">
+            {isHi ? 'गतिविधि के अनुसार अनुमानित जोखिम तुलना' : 'Activity Scenario Exposure Comparator (vs Staying Indoors)'}
+          </p>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {scenarios.map((sc) => (
+              <div
+                key={sc.id}
+                className="rounded-xl border border-white/12 bg-[#0C1322] p-3 text-xs space-y-1"
+              >
+                <p className="font-semibold text-[#E6EDF7]">{isHi ? sc.labelHi : sc.labelEn}</p>
+                <div className="flex items-center justify-between font-mono-tabular text-[11px]">
+                  <span className="text-[#9FB0C7]">
+                    {sc.durationMin}m · ~{sc.effectivePm25} µg/m³
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      sc.deltaVsBaselinePct <= 0
+                        ? 'text-[#5DCAA5]'
+                        : sc.deltaVsBaselinePct <= 120
+                        ? 'text-amber-300'
+                        : 'text-rose-300'
+                    }`}
+                  >
+                    {sc.estimatedDoseIndex} dose ({sc.deltaVsBaselinePct > 0 ? `+${sc.deltaVsBaselinePct}%` : `${sc.deltaVsBaselinePct}%`})
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
         {showFormulas ? (
           <div className="space-y-2.5 border-t border-white/10 pt-4">
-            <p className="text-xs text-[#9FB0C7] leading-relaxed">
-              {result.assumptionsAndLimits}
-            </p>
+            <p className="text-xs text-[#9FB0C7] leading-relaxed">{result.assumptionsAndLimits}</p>
             <h3 className="text-xs font-semibold text-[#E6EDF7]">
               {isHi ? 'गणना विवरण' : 'Formula Breakdown'}
             </h3>
-            {result.breakdown.length === 0 ? (
-              <p className="text-xs text-[#9FB0C7]">
-                {isHi
-                  ? 'गणना देखने के लिए ऊपर कम से कम एक विकल्प चुनें।'
-                  : 'Select at least one toggle above to inspect the calculation steps.'}
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {result.breakdown.map((step) => (
-                  <li
-                    key={step.key}
-                    className="rounded-xl border border-white/10 bg-[#0C1322]/85 p-3.5 text-xs text-[#9FB0C7]"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#E6EDF7]">
-                      <span>{step.label}</span>
-                      <span className="font-mono-tabular text-[#5DCAA5]">
-                        -{step.exposureReductionPct}% dose · {(step.co2SavedKgPerWeek * scaleFactor).toFixed(1)} kg CO2/wk
-                      </span>
-                    </div>
-                    <p className="mt-1 font-mono-tabular text-[11px] text-[#9FB0C7] leading-relaxed">
-                      {step.formula}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="space-y-2">
+              {result.breakdown.map((step) => (
+                <li key={step.key} className="rounded-xl border border-white/10 bg-[#0C1322]/85 p-3.5 text-xs text-[#9FB0C7]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#E6EDF7]">
+                    <span>{step.label}</span>
+                    <span className="font-mono-tabular text-[#5DCAA5]">
+                      -{step.exposureReductionPct}% dose · {(step.co2SavedKgPerWeek * scaleFactor).toFixed(1)} kg CO2/wk
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono-tabular text-[11px] text-[#9FB0C7] leading-relaxed">{step.formula}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </div>

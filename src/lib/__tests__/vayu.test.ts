@@ -922,3 +922,171 @@ describe('Server API Handlers & Advisory Service Resilience', () => {
     );
   });
 });
+
+describe('Predictive Forecasting, Correlations & Source Intelligence Engine', () => {
+  it('computes 6/12/24/48h forecasts with uncertainty ranges and weather correlations', async () => {
+    const {
+      analyzePollutionSources,
+      analyzeWeatherCorrelations,
+      buildPredictiveForecast,
+      calculateExposureScenarios,
+      computePearsonCorrelation,
+      degreesToCompass,
+    } = await import('../intelEngine');
+
+    const snapshot = buildTestSnapshot('Delhi', 155, 240, 205);
+    snapshot.weather.windDirectionDeg = 315;
+    snapshot.weather.surfacePressureHpa = 1020;
+    snapshot.hourly48 = Array.from({ length: 48 }, (_, i) => ({
+      ...snapshot.hourly24[i % 24],
+      timeIso: `2026-11-26T${String(i % 24).padStart(2, '0')}:00`,
+      windSpeedKmh: i % 2 === 0 ? 4 : 18,
+      pm25: i % 2 === 0 ? 185 : 95,
+      surfacePressureHpa: 1019,
+      precipitationMm: 0,
+    }));
+
+    const fc = buildPredictiveForecast(snapshot);
+    expect(fc.available).toBe(true);
+    expect(fc.horizons.map((h) => h.horizonHours)).toEqual([6, 12, 24, 48]);
+    for (const h of fc.horizons) {
+      expect(h.confidenceLowUsAqi).toBeLessThanOrEqual(h.predictedUsAqi);
+      expect(h.confidenceHighUsAqi).toBeGreaterThanOrEqual(h.predictedUsAqi);
+      expect(h.drivers.length).toBeGreaterThan(0);
+    }
+
+    const r = computePearsonCorrelation([1, 2, 3, 4, 5], [10, 8, 6, 4, 2]);
+    expect(r).toBeCloseTo(-1, 2);
+
+    const corr = analyzeWeatherCorrelations(snapshot.hourly48);
+    expect(corr.windVsPm25).toBeLessThan(-0.7);
+    expect(degreesToCompass(315)).toBe('NW');
+
+    const sources = analyzePollutionSources(snapshot, [
+      {
+        id: 'fire-1',
+        latitude: 29.9,
+        longitude: 75.8,
+        brightnessK: 335,
+        frpMw: 28,
+        confidence: 'high',
+        acqDateIso: '2026-11-26T05:00:00Z',
+        source: 'NASA EONET Satellite',
+        title: 'Thermal hotspot NW Punjab',
+        distanceKm: 195,
+        bearingDeg: 318,
+        upwindRisk: 'upwind',
+      },
+    ]);
+    expect(sources.some((s) => s.titleEn.toLowerCase().includes('possible contributor'))).toBe(true);
+    expect(sources.some((s) => s.id === 'biomass_fires')).toBe(true);
+
+    const scenarios = calculateExposureScenarios(snapshot);
+    expect(scenarios).toHaveLength(6);
+    expect(scenarios.find((s) => s.id === 'stay_indoors')?.deltaVsBaselinePct).toBe(0);
+  });
+
+  it('refuses to fabricate forecast horizons when hourly series has fewer than 6 points', async () => {
+    const { buildPredictiveForecast } = await import('../intelEngine');
+    const snapshot = buildTestSnapshot('Pune', 40, 75, 112);
+    snapshot.hourly48 = snapshot.hourly24.slice(0, 3);
+    const fc = buildPredictiveForecast(snapshot);
+    expect(fc.available).toBe(false);
+    expect(fc.horizons).toHaveLength(0);
+  });
+});
+
+describe('SQLite Store Deduplication & Platform API Handlers', () => {
+  it('clusters nearby duplicate community reports within 1.5km & flags spam links', async () => {
+    const { createCommunityReport, logAlertEvent } = await import('../serverStore');
+
+    const uniqueSuffix = Date.now();
+    const baseLat = -40 + ((uniqueSuffix % 500) * 0.05);
+    const baseLon = 110 + (((uniqueSuffix >> 4) % 500) * 0.05);
+    const first = await createCommunityReport({
+      category: 'garbage_burning',
+      title: `Open waste fire ${uniqueSuffix}`,
+      description: 'Thick grey smoke drifting across the park road.',
+      latitude: baseLat,
+      longitude: baseLon,
+      locationName: 'Test Zone A',
+      photoDataUrl: null,
+    });
+    expect(first.deduplicated).toBe(false);
+
+    const duplicateNearby = await createCommunityReport({
+      category: 'garbage_burning',
+      title: `Smoke near park ${uniqueSuffix}`,
+      description: 'Visible garbage fire 300m away.',
+      latitude: baseLat + 0.0015,
+      longitude: baseLon + 0.0012,
+      locationName: 'Test Zone B',
+      photoDataUrl: null,
+    });
+    expect(duplicateNearby.deduplicated).toBe(true);
+    expect(duplicateNearby.report.duplicateClusterCount).toBeGreaterThanOrEqual(2);
+
+    const spamReport = await createCommunityReport({
+      category: 'unusual_smoke',
+      title: 'Promo spam post',
+      description: 'Visit https://example.com buy now crypto deal',
+      latitude: 19.076,
+      longitude: 72.8777,
+      locationName: 'Mumbai',
+      photoDataUrl: null,
+    });
+    expect(spamReport.report.status).toBe('flagged');
+
+    const alertKey = `test-alert-${uniqueSuffix}`;
+    const firstLog = await logAlertEvent({
+      id: `alert-${uniqueSuffix}-1`,
+      eventKey: alertKey,
+      severity: 'warning',
+      title: 'High AQI threshold crossed',
+      body: 'US AQI crossed 150',
+      locationName: 'Delhi',
+      triggeredAtIso: new Date().toISOString(),
+      acknowledged: false,
+    });
+    expect(firstLog.inserted).toBe(true);
+
+    const dupLog = await logAlertEvent({
+      id: `alert-${uniqueSuffix}-2`,
+      eventKey: alertKey,
+      severity: 'warning',
+      title: 'High AQI threshold crossed',
+      body: 'US AQI crossed 150',
+      locationName: 'Delhi',
+      triggeredAtIso: new Date().toISOString(),
+      acknowledged: false,
+    });
+    expect(dupLog.inserted).toBe(false);
+  });
+
+  it('validates platform API endpoints cleanly', async () => {
+    const {
+      handleCleanAirRoutes,
+      handleCreateReport,
+      handleFireHotspots,
+      handleHistoryQuery,
+      handleSystemHealth,
+    } = await import('../platformHandlers');
+
+    const sys = await handleSystemHealth();
+    expect(sys.status).toBe(200);
+    expect(sys.body.ok).toBe(true);
+
+    const badHist = await handleHistoryQuery('bad', 'lon', '7d');
+    expect(badHist.status).toBe(400);
+
+    const badFire = await handleFireHotspots('invalid', '77.2');
+    expect(badFire.status).toBe(400);
+
+    const badRoute = await handleCleanAirRoutes({ mode: 'foot' });
+    expect(badRoute.status).toBe(400);
+
+    const badReport = await handleCreateReport({ category: 'invalid', title: 'x' });
+    expect(badReport.status).toBe(400);
+  });
+});
+

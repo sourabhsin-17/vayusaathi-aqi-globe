@@ -1,34 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   Cloud,
   Compass,
+  Flame,
+  GitCompare,
   Grid,
   LocateFixed,
   Pause,
   Play,
   RotateCcw,
+  Sparkles,
   Sun,
+  Wind,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { ALL_MONITORED_CITIES } from '../lib/aqiCities';
-import { CPCB_CATEGORY_STYLES } from '../lib/cpcb';
+import { fetchBatchCitiesLiveAqi, type LiveCityAqiEntry } from '../lib/airQualityService';
+import { CPCB_CATEGORY_STYLES, getCpcbBandByIndex } from '../lib/cpcb';
 import { createRealisticEarthTextures } from '../lib/earthTextures';
 import {
   computeUtcSunSubsolarCoords,
   latLngToVector3Coords,
   vector3ToLatLngCoords,
 } from '../lib/globeMath';
-import type { AirQualitySnapshot, IndianLocation, Language } from '../types/vayu';
+import { buildShortGlobeSummary, degreesToCompass } from '../lib/intelEngine';
+import { fetchGlobeCityExplanation } from '../lib/platformApi';
+import type {
+  AirQualitySnapshot,
+  FireHotspot,
+  GlobePollutantLayer,
+  HourlyForecastPoint,
+  IndianLocation,
+  Language,
+} from '../types/vayu';
 
 interface InteractiveGlobeProps {
   selectedLocation: IndianLocation;
   snapshot?: AirQualitySnapshot | null;
+  hotspots?: FireHotspot[];
   onSelectLocation: (loc: IndianLocation) => void;
   onDetectGps: () => void;
   isLocating: boolean;
@@ -46,7 +63,7 @@ const GLOBE_REGION_TARGETS = [
   { id: 'oceania', labelEn: 'Oceania', labelHi: 'ओशिनिया', lat: -28.0, lng: 145.0, dist: 2.8 },
 ];
 
-const FALLBACK_HUB_IDS = new Set([
+const PRIORITY_HUB_IDS = new Set([
   'in-delhi',
   'in-mumbai',
   'in-bengaluru',
@@ -55,6 +72,9 @@ const FALLBACK_HUB_IDS = new Set([
   'in-hyderabad',
   'in-jaipur',
   'in-lucknow',
+  'in-patna',
+  'in-ahmedabad',
+  'in-pune',
   'in-srinagar',
   'in-guwahati',
   'gl-london',
@@ -73,12 +93,61 @@ const FALLBACK_HUB_IDS = new Set([
   'gl-sydney',
 ]);
 
-function latLngToVector3(
-  lat: number,
-  lng: number,
-  radius: number,
-  out: THREE.Vector3
-): THREE.Vector3 {
+const POLLUTANT_LAYERS: Array<{ id: GlobePollutantLayer; label: string }> = [
+  { id: 'usAqi', label: 'US AQI' },
+  { id: 'pm25', label: 'PM2.5' },
+  { id: 'pm10', label: 'PM10' },
+  { id: 'no2', label: 'NO₂' },
+  { id: 'o3', label: 'O₃' },
+  { id: 'so2', label: 'SO₂' },
+  { id: 'co', label: 'CO' },
+];
+
+function pollutantColorHex(layer: GlobePollutantLayer, val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '#64748b';
+  const ratio =
+    layer === 'usAqi'
+      ? val / 150
+      : layer === 'pm25'
+      ? val / 60
+      : layer === 'pm10'
+      ? val / 100
+      : layer === 'no2'
+      ? val / 80
+      : layer === 'o3'
+      ? val / 100
+      : layer === 'so2'
+      ? val / 40
+      : val / 1200;
+
+  if (ratio <= 0.35) return '#34d399'; // clean
+  if (ratio <= 0.7) return '#38bdf8'; // satisfactory
+  if (ratio <= 1.15) return '#fbbf24'; // moderate
+  if (ratio <= 1.75) return '#fb923c'; // poor
+  return '#fb7185'; // severe/very poor
+}
+
+function extractLayerValue(entry: LiveCityAqiEntry | undefined, layer: GlobePollutantLayer): number | null {
+  if (!entry) return null;
+  switch (layer) {
+    case 'usAqi':
+      return entry.usAqi;
+    case 'pm25':
+      return entry.pm25;
+    case 'pm10':
+      return entry.pm10;
+    case 'no2':
+      return entry.no2;
+    case 'o3':
+      return entry.o3;
+    case 'so2':
+      return entry.so2;
+    case 'co':
+      return entry.co;
+  }
+}
+
+function latLngToVector3(lat: number, lng: number, radius: number, out: THREE.Vector3): THREE.Vector3 {
   const { x, y, z } = latLngToVector3Coords(lat, lng, radius);
   return out.set(x, y, z);
 }
@@ -87,7 +156,6 @@ function vector3ToLatLng(point: THREE.Vector3): { lat: number; lng: number } {
   return vector3ToLatLngCoords(point);
 }
 
-// Compute real astronomical subsolar vector from UTC date/clock
 function computeUtcSunDirection(now = new Date(), out = new THREE.Vector3()): THREE.Vector3 {
   const { lat, lng } = computeUtcSunSubsolarCoords(now);
   return latLngToVector3(lat, lng, 1, out).normalize();
@@ -98,7 +166,6 @@ function buildCartographicGraticule(radius: number): THREE.BufferGeometry {
   const pA = new THREE.Vector3();
   const pB = new THREE.Vector3();
 
-  // Parallels every 15° plus Tropics at ±23.44°
   const lats = [-75, -60, -45, -30, -23.44, -15, 0, 15, 23.44, 30, 45, 60, 75];
   const lonSteps = 96;
   for (const lat of lats) {
@@ -111,7 +178,6 @@ function buildCartographicGraticule(radius: number): THREE.BufferGeometry {
     }
   }
 
-  // Meridians every 15° from 80°S to 80°N
   const latSteps = 64;
   for (let lng = -180; lng < 180; lng += 15) {
     for (let j = 0; j < latSteps; j += 1) {
@@ -135,12 +201,12 @@ const _curCamDir = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _dotFlatQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 const _surfaceQuat = new THREE.Quaternion();
-const _colorGold = new THREE.Color('#fbbf24');
-const _colorSky = new THREE.Color('#38bdf8');
+const _tempColor = new THREE.Color();
 
 export function InteractiveGlobe({
   selectedLocation,
   snapshot,
+  hotspots = [],
   onSelectLocation,
   onDetectGps,
   isLocating,
@@ -153,11 +219,29 @@ export function InteractiveGlobe({
   );
   const [autoSpin, setAutoSpin] = useState(() => !prefersReducedMotion);
   const [showClouds, setShowClouds] = useState(true);
+  const [showWindParticles, setShowWindParticles] = useState(true);
+  const [showPollutionHaze, setShowPollutionHaze] = useState(true);
+  const [showFiresOnGlobe, setShowFiresOnGlobe] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
   const [utcSunMode, setUtcSunMode] = useState(false);
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [hoverCityName, setHoverCityName] = useState<string | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+
+  const [pollutantLayer, setPollutantLayer] = useState<GlobePollutantLayer>('usAqi');
+  const [cityReadings, setCityReadings] = useState<Record<string, LiveCityAqiEntry>>({});
+  const [timeSliderIndex, setTimeSliderIndex] = useState<number | null>(null);
+
+  // City-to-City comparison on the globe
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareSearch, setCompareSearch] = useState('');
+  const [compareCity, setCompareCity] = useState<IndianLocation | null>(null);
+  const [compareReading, setCompareReading] = useState<LiveCityAqiEntry | null>(null);
+
+  // Short AI environmental explanation for selected city
+  const [aiSummary, setAiSummary] = useState<string>('');
+  const [aiSummaryMode, setAiSummaryMode] = useState<'ai' | 'fallback'>('fallback');
+  const [aiLoading, setAiLoading] = useState(false);
 
   const selectedRef = useRef(selectedLocation);
   const prevCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -169,22 +253,141 @@ export function InteractiveGlobe({
   const autoSpinRef = useRef(autoSpin);
   autoSpinRef.current = autoSpin;
 
+  const windParamsRef = useRef<{ dirDeg: number; speedKmh: number; visible: boolean }>({
+    dirDeg: snapshot?.weather.windDirectionDeg ?? 285,
+    speedKmh: snapshot?.weather.windSpeedKmh ?? 12,
+    visible: showWindParticles,
+  });
+
+  // Timeline series combining past24 + hourly48
+  const timelinePoints = useMemo<HourlyForecastPoint[]>(() => {
+    if (!snapshot) return [];
+    const past = snapshot.past24 ?? [];
+    const future = snapshot.hourly48 ?? snapshot.hourly24 ?? [];
+    return [...past, ...future];
+  }, [snapshot]);
+
+  const currentIdxInTimeline = snapshot?.past24?.length ?? 0;
+
+  // Reset time slider cleanly when city changes
+  useEffect(() => {
+    setTimeSliderIndex(null);
+  }, [selectedLocation.id]);
+
+  const activeTimePoint = useMemo<HourlyForecastPoint | null>(() => {
+    if (timeSliderIndex === null || timelinePoints.length === 0) return null;
+    return timelinePoints[Math.min(timelinePoints.length - 1, Math.max(0, timeSliderIndex))] ?? null;
+  }, [timeSliderIndex, timelinePoints]);
+
+  const displayedAqi = activeTimePoint ? activeTimePoint.usAqi : snapshot?.current.usAqi ?? null;
+  const displayedPm25 = activeTimePoint ? activeTimePoint.pm25 : snapshot?.current.pm25 ?? null;
+  const displayedPm10 = activeTimePoint ? activeTimePoint.pm10 : snapshot?.current.pm10 ?? null;
+  const displayedWindSpeed = activeTimePoint
+    ? activeTimePoint.windSpeedKmh
+    : snapshot?.weather.windSpeedKmh ?? null;
+  const displayedWindDir = activeTimePoint
+    ? activeTimePoint.windDirectionDeg ?? snapshot?.weather.windDirectionDeg ?? null
+    : snapshot?.weather.windDirectionDeg ?? null;
+
+  windParamsRef.current = {
+    dirDeg: displayedWindDir ?? 285,
+    speedKmh: displayedWindSpeed ?? 12,
+    visible: showWindParticles,
+  };
+
+  // Batch fetch live global hub AQI so all globe markers are color-coded in real time
+  useEffect(() => {
+    const controller = new AbortController();
+    const priorityCities = ALL_MONITORED_CITIES.filter((c) => PRIORITY_HUB_IDS.has(c.id));
+    void fetchBatchCitiesLiveAqi(priorityCities, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setCityReadings((prev) => ({ ...prev, ...res }));
+        }
+      })
+      .catch(() => {
+        // Ignore silent hub hydrate errors
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Fetch live AQI for comparison city if picked
+  useEffect(() => {
+    if (!compareCity) {
+      setCompareReading(null);
+      return;
+    }
+    const existing = cityReadings[compareCity.id];
+    if (existing) {
+      setCompareReading(existing);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchBatchCitiesLiveAqi([compareCity], { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted && res[compareCity.id]) {
+          setCompareReading(res[compareCity.id]);
+          setCityReadings((prev) => ({ ...prev, ...res }));
+        }
+      })
+      .catch(() => {
+        // Fallback silently
+      });
+    return () => controller.abort();
+  }, [compareCity, cityReadings]);
+
+  // Fetch short AI environmental explanation whenever city snapshot changes
+  useEffect(() => {
+    if (!snapshot) {
+      setAiSummary('');
+      return;
+    }
+    const localSummary = buildShortGlobeSummary(snapshot, lang);
+    setAiSummary(localSummary);
+    setAiSummaryMode('fallback');
+    setAiLoading(true);
+    let active = true;
+    void fetchGlobeCityExplanation(snapshot, lang)
+      .then((res) => {
+        if (!active) return;
+        setAiSummary(res.summary);
+        setAiSummaryMode(res.mode);
+      })
+      .catch(() => {
+        // Keep deterministic summary
+      })
+      .finally(() => {
+        if (active) setAiLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [snapshot?.location.id, snapshot?.observationTimestampIso, lang]);
+
+  // Imperative Three.js refs
   const focusLocationTriggerRef = useRef<(() => void) | null>(null);
-  const flyToCoordsTriggerRef = useRef<((lat: number, lng: number, dist: number) => void) | null>(
-    null
-  );
+  const flyToCoordsTriggerRef = useRef<((lat: number, lng: number, dist: number) => void) | null>(null);
   const zoomTriggerRef = useRef<((factor: number) => void) | null>(null);
   const cloudToggleTriggerRef = useRef<((visible: boolean) => void) | null>(null);
+  const hazeToggleTriggerRef = useRef<((visible: boolean, usAqi: number) => void) | null>(null);
   const gridToggleTriggerRef = useRef<((visible: boolean) => void) | null>(null);
   const lightingToggleTriggerRef = useRef<((useUtcSun: boolean) => void) | null>(null);
   const beaconColorTriggerRef = useRef<((hex: string) => void) | null>(null);
+  const markerLayerUpdateRef = useRef<
+    ((readings: Record<string, LiveCityAqiEntry>, layer: GlobePollutantLayer) => void) | null
+  >(null);
+  const hotspotsUpdateRef = useRef<((items: FireHotspot[], visible: boolean) => void) | null>(null);
+  const compareArcTriggerRef = useRef<
+    ((fromLat: number, fromLng: number, toLat: number, toLng: number) => void) | null
+  >(null);
+  const clearCompareArcRef = useRef<(() => void) | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (autoSpin) {
+    if (autoSpin || showWindParticles) {
       requestRenderRef.current?.();
     }
-  }, [autoSpin]);
+  }, [autoSpin, showWindParticles]);
 
   useEffect(() => {
     focusLocationTriggerRef.current?.();
@@ -195,6 +398,10 @@ export function InteractiveGlobe({
   }, [showClouds]);
 
   useEffect(() => {
+    hazeToggleTriggerRef.current?.(showPollutionHaze, displayedAqi ?? 55);
+  }, [showPollutionHaze, displayedAqi]);
+
+  useEffect(() => {
     gridToggleTriggerRef.current?.(showGrid);
   }, [showGrid]);
 
@@ -203,10 +410,32 @@ export function InteractiveGlobe({
   }, [utcSunMode]);
 
   useEffect(() => {
-    if (!snapshot) return;
-    const accentHex = CPCB_CATEGORY_STYLES[snapshot.cpcb.categoryKey]?.accentHex ?? '#38BDF8';
+    const aqiVal = displayedAqi ?? 60;
+    const band = getCpcbBandByIndex(aqiVal);
+    const accentHex = CPCB_CATEGORY_STYLES[band.key]?.accentHex ?? '#38BDF8';
     beaconColorTriggerRef.current?.(accentHex);
-  }, [snapshot?.cpcb.categoryKey, snapshot?.location.id]);
+  }, [displayedAqi, selectedLocation.id]);
+
+  useEffect(() => {
+    markerLayerUpdateRef.current?.(cityReadings, pollutantLayer);
+  }, [cityReadings, pollutantLayer]);
+
+  useEffect(() => {
+    hotspotsUpdateRef.current?.(hotspots, showFiresOnGlobe);
+  }, [hotspots, showFiresOnGlobe]);
+
+  useEffect(() => {
+    if (compareCity) {
+      compareArcTriggerRef.current?.(
+        selectedLocation.latitude,
+        selectedLocation.longitude,
+        compareCity.latitude,
+        compareCity.longitude
+      );
+    } else {
+      clearCompareArcRef.current?.();
+    }
+  }, [compareCity, selectedLocation.latitude, selectedLocation.longitude]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -259,14 +488,8 @@ export function InteractiveGlobe({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#030712');
 
-    // 33-deg telephoto orbital lens reduces perspective distortion so Earth feels massive
     const camera = new THREE.PerspectiveCamera(33, width / height, 0.1, 70);
-    latLngToVector3(
-      selectedRef.current.latitude,
-      selectedRef.current.longitude,
-      2.65,
-      camera.position
-    );
+    latLngToVector3(selectedRef.current.latitude, selectedRef.current.longitude, 2.65, camera.position);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -282,7 +505,6 @@ export function InteractiveGlobe({
       .add(new THREE.Vector3(0, 0.28, 0))
       .normalize();
 
-    // Default clear orbital sunlight rig (keeps terrain & coastlines crisp across all timezones)
     const hemiLight = new THREE.HemisphereLight('#bae6fd', '#081226', 1.05);
     scene.add(hemiLight);
 
@@ -308,7 +530,6 @@ export function InteractiveGlobe({
       starSpriteMap,
     } = createRealisticEarthTextures(maxAniso);
 
-    // High-segment Earth mesh with PBR ocean specular glint, mountain relief & black-marble night lights
     const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 128, 84);
     const earthUniforms = {
       uSunDirection: { value: orbitalSunDir.clone() },
@@ -334,7 +555,6 @@ export function InteractiveGlobe({
     earthMat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDirection = earthUniforms.uSunDirection;
       shader.uniforms.uDayNightMix = earthUniforms.uDayNightMix;
-
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -352,7 +572,6 @@ export function InteractiveGlobe({
           `#include <worldpos_vertex>
            vGlobeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
         );
-
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
@@ -372,7 +591,6 @@ export function InteractiveGlobe({
            float dayFactor = smoothstep(-0.25, 0.35, sunDot);
            vec3 rayleighHaze = vec3(0.32, 0.65, 0.99);
            diffuseColor.rgb = mix(diffuseColor.rgb, rayleighHaze, viewRim * (0.12 + 0.26 * dayFactor));
-           // Subtle warm twilight scatter along solar terminator
            float twilight = exp(-pow(sunDot / 0.14, 2.0)) * uDayNightMix;
            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.50, 0.24), twilight * 0.22);`
         )
@@ -391,7 +609,7 @@ export function InteractiveGlobe({
     earthMesh.layers.enable(1);
     globeGroup.add(earthMesh);
 
-    // Subtle cloud shadow projection layer hovering just above terrain & oceans
+    // Cloud shadow & tropospheric cloud deck
     const cloudShadowGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.0045, 72, 54);
     const cloudShadowMat = new THREE.MeshBasicMaterial({
       map: cloudMap,
@@ -405,12 +623,11 @@ export function InteractiveGlobe({
     cloudShadowMesh.renderOrder = 1;
     globeGroup.add(cloudShadowMesh);
 
-    // Crisp translucent tropospheric cloud deck (keeps continents razor sharp below)
     const cloudGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.012, 88, 64);
     const cloudMat = new THREE.MeshStandardMaterial({
       map: cloudMap,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.4,
       roughness: 0.92,
       metalness: 0.0,
       depthWrite: false,
@@ -419,7 +636,50 @@ export function InteractiveGlobe({
     cloudMesh.renderOrder = 2;
     globeGroup.add(cloudMesh);
 
-    // Faint Toggleable 15-degree Cartographic Latitude / Longitude Graticule (off by default for photorealism)
+    // Atmospheric Pollution Intensity Layer (localized tint shell around Earth responsive to active AQI)
+    const pollutionShellGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.022, 64, 48);
+    const pollutionShellMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#f59e0b'),
+      transparent: true,
+      opacity: 0.05,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const pollutionShellMesh = new THREE.Mesh(pollutionShellGeo, pollutionShellMat);
+    pollutionShellMesh.renderOrder = 2;
+    globeGroup.add(pollutionShellMesh);
+
+    // Animated Wind-Direction Particle Streamlines on Sphere
+    const windCount = isSoftwareGl ? 160 : 400;
+    const windLats = new Float32Array(windCount);
+    const windLngs = new Float32Array(windCount);
+    const windPos = new Float32Array(windCount * 3);
+    for (let i = 0; i < windCount; i += 1) {
+      windLats[i] = -68 + ((i * 37.1) % 136);
+      windLngs[i] = -180 + ((i * 73.7) % 360);
+      latLngToVector3(windLats[i], windLngs[i], GLOBE_RADIUS * 1.026, _tmpVec);
+      windPos[i * 3] = _tmpVec.x;
+      windPos[i * 3 + 1] = _tmpVec.y;
+      windPos[i * 3 + 2] = _tmpVec.z;
+    }
+    const windGeo = new THREE.BufferGeometry();
+    const windPosAttr = new THREE.BufferAttribute(windPos, 3);
+    windGeo.setAttribute('position', windPosAttr);
+    const windMat = new THREE.PointsMaterial({
+      size: 0.022,
+      map: starSpriteMap,
+      color: '#7dd3fc',
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const windPoints = new THREE.Points(windGeo, windMat);
+    windPoints.renderOrder = 4;
+    globeGroup.add(windPoints);
+
+    // 15° Cartographic Graticule
     const graticuleGeo = buildCartographicGraticule(GLOBE_RADIUS * 1.0025);
     const graticuleMat = new THREE.LineBasicMaterial({
       color: '#38BDF8',
@@ -432,16 +692,14 @@ export function InteractiveGlobe({
     graticuleLines.renderOrder = 2;
     globeGroup.add(graticuleLines);
 
-    // Delicate Night-Side Upper-Mesosphere Airglow Shell (seen in ISS limb photography)
+    // Airglow & Rayleigh Atmosphere
     const airglowGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.032, 64, 48);
     const airglowMat = new THREE.ShaderMaterial({
       transparent: true,
       side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      uniforms: {
-        uSunDirection: { value: sunDir.clone() },
-      },
+      uniforms: { uSunDirection: { value: sunDir.clone() } },
       vertexShader: `
         varying vec3 vWNorm;
         varying vec3 vVDir;
@@ -464,10 +722,8 @@ export function InteractiveGlobe({
       `,
     });
     const airglowMesh = new THREE.Mesh(airglowGeo, airglowMat);
-    airglowMesh.renderOrder = 3;
     globeGroup.add(airglowMesh);
 
-    // Outer Physical Rayleigh Scattering + Solar Twilight Rim Halo
     const atmoGeo = new THREE.SphereGeometry(GLOBE_RADIUS * 1.068, 72, 54);
     const atmoMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -512,60 +768,34 @@ export function InteractiveGlobe({
       `,
     });
     const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
-    atmoMesh.renderOrder = 3;
     globeGroup.add(atmoMesh);
 
-    // ── DEEP-SPACE STARFIELD + MILKY WAY GALACTIC BAND ──
-    const starCount = 2100;
+    // Starfield
+    const starCount = 1900;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
     const galTilt = new THREE.Euler(1.08, 0.42, 0.25);
     const starVec = new THREE.Vector3();
-
     for (let i = 0; i < starCount; i += 1) {
       const r = 13.5 + ((i * 73) % 21) * 0.9;
-      if (i < 850) {
-        // Tilted galactic dust plane concentration
+      if (i < 750) {
         const angle = ((i * 137.508) % 360) * (Math.PI / 180);
         const spreadLat = ((((i * 31) % 100) / 100) - 0.5) * 0.34;
-        starVec.set(
-          r * Math.cos(spreadLat) * Math.cos(angle),
-          r * Math.sin(spreadLat),
-          r * Math.cos(spreadLat) * Math.sin(angle)
-        );
+        starVec.set(r * Math.cos(spreadLat) * Math.cos(angle), r * Math.sin(spreadLat), r * Math.cos(spreadLat) * Math.sin(angle));
         starVec.applyEuler(galTilt);
       } else {
         const theta = ((i * 137.508) % 360) * (Math.PI / 180);
         const phi = Math.acos(1 - (2 * (i + 0.5)) / starCount);
-        starVec.set(
-          r * Math.sin(phi) * Math.cos(theta),
-          r * Math.cos(phi),
-          r * Math.sin(phi) * Math.sin(theta)
-        );
+        starVec.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
       }
       starPositions[i * 3] = starVec.x;
       starPositions[i * 3 + 1] = starVec.y;
       starPositions[i * 3 + 2] = starVec.z;
-
-      const temp = (i * 29) % 10;
-      let sr = 0.92;
-      let sg = 0.95;
-      let sb = 1.0;
-      if (temp < 3) {
-        sr = 0.74;
-        sg = 0.87;
-        sb = 1.0;
-      } else if (temp > 7) {
-        sr = 1.0;
-        sg = 0.86;
-        sb = 0.72;
-      }
-      const brightness = i < 850 ? 0.32 + ((i * 17) % 45) / 100 : 0.48 + ((i * 19) % 52) / 100;
-      starColors[i * 3] = sr * brightness;
-      starColors[i * 3 + 1] = sg * brightness;
-      starColors[i * 3 + 2] = sb * brightness;
+      const brightness = 0.42 + ((i * 19) % 52) / 100;
+      starColors[i * 3] = 0.85 * brightness;
+      starColors[i * 3 + 1] = 0.92 * brightness;
+      starColors[i * 3 + 2] = 1.0 * brightness;
     }
-
     const starPointsGeo = new THREE.BufferGeometry();
     starPointsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starPointsGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
@@ -582,48 +812,22 @@ export function InteractiveGlobe({
     const starField = new THREE.Points(starPointsGeo, starPointsMat);
     scene.add(starField);
 
-    // Brighter 1st-magnitude navigation stars
-    const brightCount = 120;
-    const brightPos = new Float32Array(brightCount * 3);
-    for (let i = 0; i < brightCount; i += 1) {
-      const r = 18.0 + (i % 7) * 1.4;
-      const theta = ((i * 191.3) % 360) * (Math.PI / 180);
-      const phi = Math.acos(1 - (2 * (i + 0.5)) / brightCount);
-      brightPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      brightPos[i * 3 + 1] = r * Math.cos(phi);
-      brightPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-    }
-    const brightStarGeo = new THREE.BufferGeometry();
-    brightStarGeo.setAttribute('position', new THREE.BufferAttribute(brightPos, 3));
-    const brightStarMat = new THREE.PointsMaterial({
-      size: 0.25,
-      color: '#e0f2fe',
-      map: starSpriteMap,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-    const brightStars = new THREE.Points(brightStarGeo, brightStarMat);
-    scene.add(brightStars);
-
-    // ── SLEEK FLUSH SURFACE TELEMETRY NODES (InstancedMesh) ──
+    // City Telemetry Nodes (color-coded dynamically per AQI/pollutant layer)
     const cityCount = ALL_MONITORED_CITIES.length;
-    const nodeRingGeo = new THREE.RingGeometry(0.0052, 0.0092, 16);
-    const nodeCoreGeo = new THREE.CircleGeometry(0.0038, 12);
+    const nodeRingGeo = new THREE.RingGeometry(0.0056, 0.0102, 16);
+    const nodeCoreGeo = new THREE.CircleGeometry(0.0042, 12);
     const nodeRingMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.78,
       depthWrite: false,
     });
     const nodeCoreMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.96,
     });
 
     const cityRingsInst = new THREE.InstancedMesh(nodeRingGeo, nodeRingMat, cityCount);
@@ -636,10 +840,9 @@ export function InteractiveGlobe({
     const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
 
     ALL_MONITORED_CITIES.forEach((city, idx) => {
-      latLngToVector3(city.latitude, city.longitude, GLOBE_RADIUS + 0.0024, _tmpVec);
+      latLngToVector3(city.latitude, city.longitude, GLOBE_RADIUS + 0.0028, _tmpVec);
       const normalDir = _tmpVec.clone().normalize();
       _surfaceQuat.setFromUnitVectors(_upVec, normalDir).multiply(_dotFlatQuat);
-
       _dummyObj.position.copy(_tmpVec);
       _dummyObj.quaternion.copy(_surfaceQuat);
       _dummyObj.scale.setScalar(1);
@@ -647,9 +850,9 @@ export function InteractiveGlobe({
       cityRingsInst.setMatrixAt(idx, _dummyObj.matrix);
       cityCoresInst.setMatrixAt(idx, _dummyObj.matrix);
 
-      const tint = city.countryGroup === 'India' ? _colorGold : _colorSky;
-      cityRingsInst.setColorAt(idx, tint);
-      cityCoresInst.setColorAt(idx, tint);
+      _tempColor.set(city.countryGroup === 'India' ? '#fbbf24' : '#38bdf8');
+      cityRingsInst.setColorAt(idx, _tempColor);
+      cityCoresInst.setColorAt(idx, _tempColor);
 
       const hitProxy = new THREE.Mesh(proxyGeo, proxyMat);
       hitProxy.position.copy(_tmpVec);
@@ -666,35 +869,43 @@ export function InteractiveGlobe({
     cityCoresInst.computeBoundingSphere();
     globeGroup.add(cityRingsInst, cityCoresInst);
 
-    // ── PRECISION ORBITAL TARGET RETICLE FOR SELECTED LOCATION ──
-    const activeGroup = new THREE.Group();
-    const activeOuterRingGeo = new THREE.RingGeometry(0.019, 0.025, 28);
-    const activeOuterRingMat = new THREE.MeshBasicMaterial({
-      color: '#38BDF8',
+    // Fire Hotspot Markers Group (NASA EONET / FIRMS)
+    const maxFires = 60;
+    const fireGeo = new THREE.CircleGeometry(0.0075, 12);
+    const fireMat = new THREE.MeshBasicMaterial({
+      color: '#ff4d4d',
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.92,
       depthWrite: false,
     });
+    const fireInst = new THREE.InstancedMesh(fireGeo, fireMat, maxFires);
+    fireInst.count = 0;
+    fireInst.renderOrder = 6;
+    globeGroup.add(fireInst);
+
+    // Active Selected Target Reticle
+    const activeGroup = new THREE.Group();
+    const activeOuterRingGeo = new THREE.RingGeometry(0.02, 0.027, 28);
+    const activeOuterRingMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
     const activeOuterRing = new THREE.Mesh(activeOuterRingGeo, activeOuterRingMat);
     activeOuterRing.rotation.x = -Math.PI / 2;
-    activeOuterRing.position.y = 0.002;
+    activeOuterRing.position.y = 0.0022;
 
-    const activeInnerDiscGeo = new THREE.CircleGeometry(0.007, 16);
-    const activeInnerDiscMat = new THREE.MeshBasicMaterial({
-      color: '#5DCAA5',
-      side: THREE.DoubleSide,
-    });
+    const activeInnerDiscGeo = new THREE.CircleGeometry(0.0075, 16);
+    const activeInnerDiscMat = new THREE.MeshBasicMaterial({ color: '#5DCAA5', side: THREE.DoubleSide });
     const activeInnerDisc = new THREE.Mesh(activeInnerDiscGeo, activeInnerDiscMat);
     activeInnerDisc.rotation.x = -Math.PI / 2;
-    activeInnerDisc.position.y = 0.0025;
+    activeInnerDisc.position.y = 0.0026;
 
     const activeBeamGeo = new THREE.CylinderGeometry(0.0014, 0.0014, 0.052, 8);
-    const activeBeamMat = new THREE.MeshBasicMaterial({
-      color: '#E6EDF7',
-      transparent: true,
-      opacity: 0.82,
-    });
+    const activeBeamMat = new THREE.MeshBasicMaterial({ color: '#E6EDF7', transparent: true, opacity: 0.85 });
     const activeBeam = new THREE.Mesh(activeBeamGeo, activeBeamMat);
     activeBeam.position.y = 0.028;
 
@@ -717,39 +928,28 @@ export function InteractiveGlobe({
       obj.quaternion.setFromUnitVectors(_upVec, _tmpVec);
     }
 
-    placeOnSphere(
-      activeGroup,
-      selectedRef.current.latitude,
-      selectedRef.current.longitude,
-      0.0028
-    );
-    prevCoordsRef.current = {
-      lat: selectedRef.current.latitude,
-      lng: selectedRef.current.longitude,
-    };
+    placeOnSphere(activeGroup, selectedRef.current.latitude, selectedRef.current.longitude, 0.0028);
+    prevCoordsRef.current = { lat: selectedRef.current.latitude, lng: selectedRef.current.longitude };
     globeGroup.add(activeGroup);
 
-    // Geodesic arc connecting previous pin to newly selected city
-    const arcPoints: THREE.Vector3[] = [];
-    for (let i = 0; i <= 56; i += 1) arcPoints.push(new THREE.Vector3());
-    let flightArcGeo = new THREE.BufferGeometry().setFromPoints(arcPoints);
-    const flightArcMat = new THREE.LineBasicMaterial({
-      color: '#38BDF8',
-      transparent: true,
-      opacity: 0.72,
-    });
+    // Geodesic flight arc + Comparison arc
+    let flightArcGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const flightArcMat = new THREE.LineBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.72 });
     const flightArcLine = new THREE.Line(flightArcGeo, flightArcMat);
     flightArcLine.visible = false;
     globeGroup.add(flightArcLine);
 
-    const updateFlightArc = (fromLat: number, fromLng: number, toLat: number, toLng: number) => {
+    let compareArcGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const compareArcMat = new THREE.LineBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.92 });
+    const compareArcLine = new THREE.Line(compareArcGeo, compareArcMat);
+    compareArcLine.visible = false;
+    globeGroup.add(compareArcLine);
+
+    const buildArcPoints = (fromLat: number, fromLng: number, toLat: number, toLng: number) => {
       const startVec = latLngToVector3(fromLat, fromLng, GLOBE_RADIUS + 0.006, new THREE.Vector3());
       const endVec = latLngToVector3(toLat, toLng, GLOBE_RADIUS + 0.006, new THREE.Vector3());
       const chordDist = startVec.distanceTo(endVec);
-      if (chordDist < 0.04) {
-        flightArcLine.visible = false;
-        return;
-      }
+      if (chordDist < 0.04) return null;
       const arcApex = 1.0 + Math.min(0.36, chordDist * 0.2);
       const pts: THREE.Vector3[] = [];
       const steps = 56;
@@ -760,10 +960,7 @@ export function InteractiveGlobe({
         p.multiplyScalar(GLOBE_RADIUS + 0.006 + lift);
         pts.push(p);
       }
-      flightArcGeo.dispose();
-      flightArcGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      flightArcLine.geometry = flightArcGeo;
-      flightArcLine.visible = true;
+      return pts;
     };
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -783,7 +980,15 @@ export function InteractiveGlobe({
       const curLat = selectedRef.current.latitude;
       const curLng = selectedRef.current.longitude;
       if (prevCoordsRef.current) {
-        updateFlightArc(prevCoordsRef.current.lat, prevCoordsRef.current.lng, curLat, curLng);
+        const pts = buildArcPoints(prevCoordsRef.current.lat, prevCoordsRef.current.lng, curLat, curLng);
+        if (pts) {
+          flightArcGeo.dispose();
+          flightArcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+          flightArcLine.geometry = flightArcGeo;
+          flightArcLine.visible = true;
+        } else {
+          flightArcLine.visible = false;
+        }
       }
       prevCoordsRef.current = { lat: curLat, lng: curLng };
 
@@ -794,32 +999,75 @@ export function InteractiveGlobe({
       requestRender();
     };
 
-    const flyToCoords = (lat: number, lng: number, dist: number) => {
+    const updateCityMarkerColors = (readings: Record<string, LiveCityAqiEntry>, layer: GlobePollutantLayer) => {
+      ALL_MONITORED_CITIES.forEach((city, idx) => {
+        const entry = readings[city.id];
+        const val = extractLayerValue(entry, layer);
+        const hex = entry
+          ? pollutantColorHex(layer, val)
+          : city.countryGroup === 'India'
+          ? '#fbbf24'
+          : '#38bdf8';
+        _tempColor.set(hex);
+        cityRingsInst.setColorAt(idx, _tempColor);
+        cityCoresInst.setColorAt(idx, _tempColor);
+      });
+      if (cityRingsInst.instanceColor) cityRingsInst.instanceColor.needsUpdate = true;
+      if (cityCoresInst.instanceColor) cityCoresInst.instanceColor.needsUpdate = true;
+      requestRender();
+    };
+
+    const updateFireHotspots = (items: FireHotspot[], visible: boolean) => {
+      fireInst.visible = visible;
+      const count = visible ? Math.min(maxFires, items.length) : 0;
+      fireInst.count = count;
+      for (let i = 0; i < count; i += 1) {
+        const h = items[i];
+        latLngToVector3(h.latitude, h.longitude, GLOBE_RADIUS + 0.0045, _tmpVec);
+        const normalDir = _tmpVec.clone().normalize();
+        _surfaceQuat.setFromUnitVectors(_upVec, normalDir).multiply(_dotFlatQuat);
+        _dummyObj.position.copy(_tmpVec);
+        _dummyObj.quaternion.copy(_surfaceQuat);
+        _dummyObj.scale.setScalar(h.upwindRisk === 'upwind' ? 1.45 : 1.0);
+        _dummyObj.updateMatrix();
+        fireInst.setMatrixAt(i, _dummyObj.matrix);
+      }
+      fireInst.instanceMatrix.needsUpdate = true;
+      requestRender();
+    };
+
+    focusLocationTriggerRef.current = startFocusOnSelected;
+    flyToCoordsTriggerRef.current = (lat, lng, dist) => {
       latLngToVector3(lat, lng, 1, _targetCamDir).normalize();
       targetDist = dist;
       transitionActive = true;
       requestRender();
     };
-
-    const zoomBy = (factor: number) => {
+    zoomTriggerRef.current = (factor) => {
       _targetCamDir.copy(camera.position).normalize();
       targetDist = Math.max(1.28, Math.min(4.6, camera.position.length() * factor));
       transitionActive = true;
       requestRender();
     };
-
-    const setCloudsVisible = (visible: boolean) => {
+    cloudToggleTriggerRef.current = (visible) => {
       cloudMesh.visible = visible;
       cloudShadowMesh.visible = visible;
       requestRender();
     };
-
-    const setGridVisible = (visible: boolean) => {
+    hazeToggleTriggerRef.current = (visible, usAqi) => {
+      pollutionShellMesh.visible = visible;
+      const opacity = Math.min(0.24, Math.max(0.03, (usAqi / 350) * 0.22));
+      pollutionShellMat.opacity = opacity;
+      pollutionShellMat.color.set(
+        usAqi <= 50 ? '#34d399' : usAqi <= 100 ? '#38bdf8' : usAqi <= 200 ? '#f59e0b' : '#f43f5e'
+      );
+      requestRender();
+    };
+    gridToggleTriggerRef.current = (visible) => {
       graticuleLines.visible = visible;
       requestRender();
     };
-
-    const setUtcLighting = (useUtcSun: boolean) => {
+    lightingToggleTriggerRef.current = (useUtcSun) => {
       if (useUtcSun) {
         hemiLight.intensity = 0.52;
         keyLight.intensity = 2.85;
@@ -830,7 +1078,6 @@ export function InteractiveGlobe({
         atmoMat.uniforms.uSunDirection.value.copy(sunDir);
         airglowMat.uniforms.uSunDirection.value.copy(sunDir);
         earthMat.emissiveIntensity = 1.5;
-        airglowMesh.visible = true;
       } else {
         const curCamSun = camera.position
           .clone()
@@ -847,25 +1094,33 @@ export function InteractiveGlobe({
         atmoMat.uniforms.uSunDirection.value.copy(curCamSun);
         airglowMat.uniforms.uSunDirection.value.copy(curCamSun);
         earthMat.emissiveIntensity = 0.45;
-        airglowMesh.visible = true;
       }
       requestRender();
     };
-
-    const setBeaconTint = (hex: string) => {
+    beaconColorTriggerRef.current = (hex) => {
       activeOuterRingMat.color.set(hex);
       activeBeaconMat.color.set(hex);
       activeBeaconMat.emissive.set(hex);
       requestRender();
     };
-
-    focusLocationTriggerRef.current = startFocusOnSelected;
-    flyToCoordsTriggerRef.current = flyToCoords;
-    zoomTriggerRef.current = zoomBy;
-    cloudToggleTriggerRef.current = setCloudsVisible;
-    gridToggleTriggerRef.current = setGridVisible;
-    lightingToggleTriggerRef.current = setUtcLighting;
-    beaconColorTriggerRef.current = setBeaconTint;
+    markerLayerUpdateRef.current = updateCityMarkerColors;
+    hotspotsUpdateRef.current = updateFireHotspots;
+    compareArcTriggerRef.current = (fLat, fLng, tLat, tLng) => {
+      const pts = buildArcPoints(fLat, fLng, tLat, tLng);
+      if (!pts) {
+        compareArcLine.visible = false;
+        return;
+      }
+      compareArcGeo.dispose();
+      compareArcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      compareArcLine.geometry = compareArcGeo;
+      compareArcLine.visible = true;
+      requestRender();
+    };
+    clearCompareArcRef.current = () => {
+      compareArcLine.visible = false;
+      requestRender();
+    };
     requestRenderRef.current = requestRender;
 
     controls.addEventListener('start', () => {
@@ -892,7 +1147,6 @@ export function InteractiveGlobe({
       const now = performance.now();
       if (now - lastHoverCheck < 60) return;
       lastHoverCheck = now;
-
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(clickableProxies, false);
@@ -909,10 +1163,8 @@ export function InteractiveGlobe({
     const handlePointerUp = (ev: PointerEvent) => {
       const dist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
       if (dist > 6) return;
-
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
-
       const pinHits = raycaster.intersectObjects(clickableProxies, false);
       if (pinHits.length > 0) {
         const city = pinHits[0].object.userData.city as IndianLocation | undefined;
@@ -921,7 +1173,6 @@ export function InteractiveGlobe({
           return;
         }
       }
-
       const earthHits = raycaster.intersectObject(earthMesh, false);
       if (earthHits.length > 0) {
         const { lat, lng } = vector3ToLatLng(earthHits[0].point);
@@ -937,10 +1188,7 @@ export function InteractiveGlobe({
       }
     };
 
-    const handlePointerLeave = () => {
-      setHoverCityName(null);
-    };
-
+    const handlePointerLeave = () => setHoverCityName(null);
     const handleContextLost = (ev: Event) => {
       ev.preventDefault();
       disposed = true;
@@ -998,6 +1246,34 @@ export function InteractiveGlobe({
         renderDirty = false;
         const delta = Math.min(0.1, clock.getDelta());
 
+        const { dirDeg, speedKmh, visible: windVis } = windParamsRef.current;
+        windPoints.visible = windVis;
+        if (windVis && !prefersReducedMotion) {
+          // Zero-allocation wind particle advection on spherical tangent
+          const rad = ((dirDeg + 180) * Math.PI) / 180;
+          const baseSpeed = Math.max(4, Math.min(28, speedKmh)) * 0.45 * delta;
+          const dLat = Math.cos(rad) * baseSpeed;
+          const dLng = Math.sin(rad) * baseSpeed;
+          const arr = windPosAttr.array as Float32Array;
+          for (let i = 0; i < windCount; i += 1) {
+            let lat = windLats[i] + dLat * (0.7 + (i % 5) * 0.14);
+            let lng = windLngs[i] + dLng * (0.7 + (i % 4) * 0.15);
+            if (lat > 72) lat = -70;
+            if (lat < -72) lat = 70;
+            if (lng > 180) lng -= 360;
+            if (lng < -180) lng += 360;
+            windLats[i] = lat;
+            windLngs[i] = lng;
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lng + 180) * (Math.PI / 180);
+            const r = GLOBE_RADIUS * 1.026;
+            arr[i * 3] = -r * Math.sin(phi) * Math.cos(theta);
+            arr[i * 3 + 1] = r * Math.cos(phi);
+            arr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+          }
+          windPosAttr.needsUpdate = true;
+        }
+
         if (!isSoftwareGl && !prefersReducedMotion) {
           cloudMesh.rotation.y += delta * 0.011;
           cloudShadowMesh.rotation.y = cloudMesh.rotation.y - 0.012;
@@ -1011,10 +1287,7 @@ export function InteractiveGlobe({
           _curCamDir.lerp(_targetCamDir, alpha).normalize();
           const nextLen = THREE.MathUtils.damp(curLen, targetDist, 5.2, delta);
           camera.position.copy(_curCamDir).multiplyScalar(nextLen);
-          if (
-            _curCamDir.distanceTo(_targetCamDir) < 0.008 &&
-            Math.abs(nextLen - targetDist) < 0.01
-          ) {
+          if (_curCamDir.distanceTo(_targetCamDir) < 0.008 && Math.abs(nextLen - targetDist) < 0.01) {
             transitionActive = false;
           }
         } else if (autoSpinRef.current && !isSoftwareGl && !prefersReducedMotion) {
@@ -1030,7 +1303,7 @@ export function InteractiveGlobe({
             !disposed &&
             (renderDirty ||
               transitionActive ||
-              (autoSpinRef.current && !isSoftwareGl && !prefersReducedMotion))
+              (!isSoftwareGl && !prefersReducedMotion && (autoSpinRef.current || windParamsRef.current.visible)))
           ) {
             requestRender();
           }
@@ -1091,6 +1364,10 @@ export function InteractiveGlobe({
       cloudShadowMat.dispose();
       cloudGeo.dispose();
       cloudMat.dispose();
+      pollutionShellGeo.dispose();
+      pollutionShellMat.dispose();
+      windGeo.dispose();
+      windMat.dispose();
       graticuleGeo.dispose();
       graticuleMat.dispose();
       airglowGeo.dispose();
@@ -1099,12 +1376,12 @@ export function InteractiveGlobe({
       atmoMat.dispose();
       starPointsGeo.dispose();
       starPointsMat.dispose();
-      brightStarGeo.dispose();
-      brightStarMat.dispose();
       nodeRingGeo.dispose();
       nodeCoreGeo.dispose();
       nodeRingMat.dispose();
       nodeCoreMat.dispose();
+      fireGeo.dispose();
+      fireMat.dispose();
       proxyGeo.dispose();
       proxyMat.dispose();
       activeOuterRingGeo.dispose();
@@ -1117,6 +1394,8 @@ export function InteractiveGlobe({
       activeBeaconMat.dispose();
       flightArcGeo.dispose();
       flightArcMat.dispose();
+      compareArcGeo.dispose();
+      compareArcMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
@@ -1124,199 +1403,141 @@ export function InteractiveGlobe({
     };
   }, [prefersReducedMotion]);
 
+  const compareMatches = useMemo(() => {
+    const q = compareSearch.trim().toLowerCase();
+    if (!q) return [];
+    return ALL_MONITORED_CITIES.filter(
+      (c) =>
+        c.id !== selectedLocation.id &&
+        (c.name.toLowerCase().includes(q) || c.state.toLowerCase().includes(q))
+    ).slice(0, 6);
+  }, [compareSearch, selectedLocation.id]);
+
   const ns = selectedLocation.latitude >= 0 ? 'N' : 'S';
   const ew = selectedLocation.longitude >= 0 ? 'E' : 'W';
-
-  if (webglUnavailable) {
-    const fallbackHubs = ALL_MONITORED_CITIES.filter((c) => FALLBACK_HUB_IDS.has(c.id));
-    const selX = ((selectedLocation.longitude + 180) / 360) * 360;
-    const selY = ((90 - selectedLocation.latitude) / 180) * 180;
-
-    return (
-      <div className="space-y-2.5">
-        <div
-          role="region"
-          aria-label={lang === 'hi' ? '2D ग्लोब मानचित्र फ़ॉलबैक' : 'Interactive 2D World Airshed Fallback'}
-          className="relative h-[360px] sm:h-[460px] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#02040d] p-4 flex flex-col justify-between"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <p className="font-semibold text-[#38BDF8]">
-                {lang === 'hi'
-                  ? 'WebGL 3D उपलब्ध नहीं — इंटरैक्टिव 2D ग्लोब सक्रिय'
-                  : 'WebGL 3D unavailable — interactive 2D globe view active'}
-              </p>
-              <p className="font-mono-tabular text-[11px] text-[#9FB0C7]">
-                {selectedLocation.name} · {Math.abs(selectedLocation.latitude).toFixed(2)}°{ns},{' '}
-                {Math.abs(selectedLocation.longitude).toFixed(2)}°{ew}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onDetectGps}
-              disabled={isLocating}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#38BDF8] px-3 py-1 text-xs font-semibold text-[#0C1322] hover:bg-[#7DD3FC] disabled:opacity-60"
-            >
-              <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isLocating ? '...' : lang === 'hi' ? 'मेरा स्थान' : 'My Location'}</span>
-            </button>
-          </div>
-
-          <svg
-            viewBox="0 0 360 180"
-            role="img"
-            aria-label="Equirectangular global airshed selector map"
-            onClick={(ev) => {
-              const rect = ev.currentTarget.getBoundingClientRect();
-              const normX = (ev.clientX - rect.left) / rect.width;
-              const normY = (ev.clientY - rect.top) / rect.height;
-              const lat = Number(Math.max(-85, Math.min(85, 90 - normY * 180)).toFixed(2));
-              const lng = Number(Math.max(-180, Math.min(180, normX * 360 - 180)).toFixed(2));
-              const pinNs = lat >= 0 ? 'N' : 'S';
-              const pinEw = lng >= 0 ? 'E' : 'W';
-              onSelectLocation({
-                id: `globe-${lat}-${lng}`,
-                name: `Globe Pin (${Math.abs(lat)}°${pinNs}, ${Math.abs(lng)}°${pinEw})`,
-                state: `${Math.abs(lat)}°${pinNs}, ${Math.abs(lng)}°${pinEw}`,
-                latitude: lat,
-                longitude: lng,
-              });
-            }}
-            className="my-2 h-full max-h-[270px] w-full cursor-crosshair rounded-xl border border-white/10 bg-[#070B1A]"
-          >
-            {[-60, -30, 0, 30, 60].map((lat) => {
-              const y = 90 - lat;
-              return (
-                <line
-                  key={`lat-${lat}`}
-                  x1={0}
-                  x2={360}
-                  y1={y}
-                  y2={y}
-                  stroke="#38BDF8"
-                  strokeOpacity={lat === 0 ? 0.25 : 0.1}
-                  strokeWidth={0.5}
-                />
-              );
-            })}
-            {[-120, -60, 0, 60, 120].map((lng) => {
-              const x = lng + 180;
-              return (
-                <line
-                  key={`lng-${lng}`}
-                  x1={x}
-                  x2={x}
-                  y1={0}
-                  y2={180}
-                  stroke="#38BDF8"
-                  strokeOpacity={lng === 0 ? 0.25 : 0.1}
-                  strokeWidth={0.5}
-                />
-              );
-            })}
-
-            {fallbackHubs.map((city) => {
-              const cx = city.longitude + 180;
-              const cy = 90 - city.latitude;
-              const isSelected = city.id === selectedLocation.id;
-              return (
-                <g
-                  key={city.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectLocation(city);
-                  }}
-                  className="cursor-pointer"
-                >
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={isSelected ? 4 : 2.3}
-                    fill={city.countryGroup === 'India' ? '#fbbf24' : '#38bdf8'}
-                    fillOpacity={isSelected ? 1 : 0.85}
-                  />
-                  <title>{`${city.name}, ${city.state}`}</title>
-                </g>
-              );
-            })}
-
-            <circle
-              cx={selX}
-              cy={selY}
-              r={6}
-              fill="none"
-              stroke="#5DCAA5"
-              strokeWidth={1.3}
-            />
-            <circle cx={selX} cy={selY} r={2.2} fill="#5DCAA5" />
-          </svg>
-
-          <p className="text-[11px] text-[#9FB0C7]">
-            {lang === 'hi'
-              ? 'ग्लोब मैप पर किसी भी शहर के बिंदु या निर्देशांक पर क्लिक करें।'
-              : 'Click any hub dot or anywhere on the coordinate grid to inspect live AQI.'}
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const band = getCpcbBandByIndex(displayedAqi ?? 50);
 
   return (
-    <div className="space-y-2.5">
-      {/* Globe Region Fly-To Strip */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-semibold text-[#9FB0C7] mr-1">
-          {lang === 'hi' ? 'ग्लोब घुमाएं:' : 'Orbit to:'}
-        </span>
-        {GLOBE_REGION_TARGETS.map((tgt) => (
-          <button
-            key={tgt.id}
-            type="button"
-            onClick={() => {
-              setAutoSpin(false);
-              flyToCoordsTriggerRef.current?.(tgt.lat, tgt.lng, tgt.dist);
-            }}
-            className="min-h-[34px] sm:min-h-[30px] rounded-md border border-white/12 bg-[#0C1322] px-2.5 py-0.5 text-[11px] font-medium text-[#E6EDF7] hover:border-[#38BDF8] hover:bg-[#182947] whitespace-nowrap shrink-0 transition-colors"
-          >
-            {lang === 'hi' ? tgt.labelHi : tgt.labelEn}
-          </button>
-        ))}
+    <div className="space-y-3">
+      {/* Multi-Pollutant Layer + Region Fly-To Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-[11px] font-semibold text-[#9FB0C7] mr-1">
+            {lang === 'hi' ? 'स्तर:' : 'Layer:'}
+          </span>
+          {POLLUTANT_LAYERS.map((layer) => (
+            <button
+              key={layer.id}
+              type="button"
+              onClick={() => setPollutantLayer(layer.id)}
+              aria-pressed={pollutantLayer === layer.id}
+              className={`min-h-[28px] rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                pollutantLayer === layer.id
+                  ? 'border-[#38BDF8] bg-[#38BDF8] text-[#070B12]'
+                  : 'border-white/12 bg-[#0C1322] text-[#E6EDF7] hover:border-[#38BDF8]/60'
+              }`}
+            >
+              {layer.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          {GLOBE_REGION_TARGETS.map((tgt) => (
+            <button
+              key={tgt.id}
+              type="button"
+              onClick={() => {
+                setAutoSpin(false);
+                flyToCoordsTriggerRef.current?.(tgt.lat, tgt.lng, tgt.dist);
+              }}
+              className="min-h-[28px] rounded-md border border-white/12 bg-[#0C1322] px-2 py-0.5 text-[11px] font-medium text-[#E6EDF7] hover:border-[#38BDF8] hover:bg-[#182947] whitespace-nowrap"
+            >
+              {lang === 'hi' ? tgt.labelHi : tgt.labelEn}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="relative h-[360px] sm:h-[460px] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#02040d]">
-        <div
-          ref={mountRef}
-          className="h-full w-full"
-          role="region"
-          aria-label="Interactive 3D Earth Globe"
-        />
+      {/* 3D WebGL Viewport (or 2D Fallback) */}
+      <div className="globe-canvas-stage relative h-[380px] sm:h-[470px] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#02040d]">
+        {webglUnavailable ? (
+          <div className="flex h-full flex-col justify-between p-4">
+            <p className="text-xs font-semibold text-[#38BDF8]">
+              WebGL 3D unavailable — 2D coordinate fallback active
+            </p>
+            <svg viewBox="0 0 360 180" className="my-2 h-full max-h-[290px] w-full rounded-xl border border-white/10 bg-[#070B1A]">
+              {ALL_MONITORED_CITIES.filter((c) => PRIORITY_HUB_IDS.has(c.id)).map((city) => {
+                const reading = cityReadings[city.id];
+                const hex = reading
+                  ? pollutantColorHex(pollutantLayer, extractLayerValue(reading, pollutantLayer))
+                  : '#38bdf8';
+                return (
+                  <circle
+                    key={city.id}
+                    cx={city.longitude + 180}
+                    cy={90 - city.latitude}
+                    r={city.id === selectedLocation.id ? 4.5 : 2.6}
+                    fill={hex}
+                    className="cursor-pointer"
+                    onClick={() => onSelectLocation(city)}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+        ) : (
+          <div
+            ref={mountRef}
+            className="h-full w-full"
+            role="region"
+            aria-label="Interactive 3D Earth Environmental Globe"
+          />
+        )}
 
-        {/* Crisp Top-Left Spatial Telemetry Readout (Zero Backdrop-Blur) */}
+        {/* Top-Left Live HUD Badge */}
         <div className="pointer-events-none absolute left-3 top-3 sm:left-4 sm:top-4 rounded-xl border border-[#38BDF8]/35 bg-[#0C1322]/95 px-3 py-2 text-xs text-[#E6EDF7]">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-[#38BDF8]">{selectedLocation.name}</span>
-            {snapshot ? (
+            {displayedAqi !== null ? (
               <span className="font-mono-tabular text-[11px] font-bold text-[#5DCAA5]">
-                AQI {snapshot.current.usAqi}
+                AQI {displayedAqi}
               </span>
             ) : null}
           </div>
-          <p className="font-mono-tabular text-[11px] text-[#9FB0C7]">
+          <p className="font-mono-tabular text-[10px] text-[#9FB0C7]">
             {Math.abs(selectedLocation.latitude).toFixed(2)}°{ns},{' '}
             {Math.abs(selectedLocation.longitude).toFixed(2)}°{ew}
+            {activeTimePoint ? ` · ${activeTimePoint.hourLabel}` : ''}
           </p>
           {hoverCityName ? (
-            <p className="mt-1 text-[11px] font-medium text-amber-300">{hoverCityName}</p>
+            <p className="mt-0.5 text-[11px] font-medium text-amber-300">{hoverCityName}</p>
           ) : null}
         </div>
 
-        {/* Collapsible Bottom Control Dock */}
+        {/* Top-Right Compact Legend + Compare Toggle */}
+        <div className="absolute right-3 top-3 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCompareOpen((v) => !v)}
+            className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+              compareOpen || compareCity
+                ? 'border-amber-400/60 bg-[#182947] text-amber-300'
+                : 'border-white/15 bg-[#0C1322]/95 text-[#E6EDF7] hover:border-[#38BDF8]'
+            }`}
+          >
+            <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'hi' ? 'तुलना' : 'Compare'}</span>
+          </button>
+        </div>
+
+        {/* Collapsible Bottom Control Dock (Zero backdrop-blur over WebGL canvas) */}
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[96%]">
           <button
             type="button"
             onClick={() => setHudCollapsed((prev) => !prev)}
             aria-expanded={!hudCollapsed}
-            className="mb-1.5 inline-flex min-h-[34px] sm:min-h-[30px] items-center gap-1 rounded-md border border-white/15 bg-[#0C1322]/95 px-2.5 py-1 text-[11px] font-medium text-[#E6EDF7] hover:bg-[#182947] whitespace-nowrap"
+            className="mb-1.5 inline-flex min-h-[30px] items-center gap-1 rounded-md border border-white/15 bg-[#0C1322]/95 px-2.5 py-1 text-[11px] font-medium text-[#E6EDF7] hover:bg-[#182947] whitespace-nowrap"
           >
             {hudCollapsed ? (
               <>
@@ -1332,127 +1553,304 @@ export function InteractiveGlobe({
           </button>
 
           {!hudCollapsed ? (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0C1322]/95 px-2.5 py-2 text-xs text-[#E6EDF7]">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0C1322]/95 px-2.5 py-2 text-[11px] text-[#E6EDF7]">
               <button
                 type="button"
-                onClick={() => setAutoSpin((prev) => !prev)}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border border-white/12 bg-[#070B12] px-2.5 py-1 font-medium hover:bg-[#182947] whitespace-nowrap shrink-0"
+                onClick={() => setAutoSpin((p) => !p)}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-white/12 bg-[#070B12] px-2 py-1 font-medium hover:bg-[#182947]"
               >
-                {autoSpin ? (
-                  <>
-                    <Pause className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                    <span>{lang === 'hi' ? 'रोकें' : 'Pause'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                    <span>{lang === 'hi' ? 'घुमाएं' : 'Spin'}</span>
-                  </>
-                )}
+                {autoSpin ? <Pause className="h-3 w-3 text-[#38BDF8]" /> : <Play className="h-3 w-3 text-[#38BDF8]" />}
+                <span>{autoSpin ? (lang === 'hi' ? 'रोकें' : 'Pause') : (lang === 'hi' ? 'घुमाएं' : 'Spin')}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowClouds((prev) => !prev)}
+                onClick={() => setShowWindParticles((p) => !p)}
+                aria-pressed={showWindParticles}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  showWindParticles
+                    ? 'border-[#38BDF8]/50 bg-[#182947] text-[#E6EDF7]'
+                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
+                }`}
+              >
+                <Wind className="h-3 w-3 text-[#38BDF8]" />
+                <span>{lang === 'hi' ? 'हवा' : 'Wind'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPollutionHaze((p) => !p)}
+                aria-pressed={showPollutionHaze}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  showPollutionHaze
+                    ? 'border-amber-400/50 bg-[#182947] text-[#E6EDF7]'
+                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
+                }`}
+              >
+                <span>{lang === 'hi' ? 'धुंध परत' : 'Aerosol'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowFiresOnGlobe((p) => !p)}
+                aria-pressed={showFiresOnGlobe}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  showFiresOnGlobe
+                    ? 'border-rose-400/50 bg-[#182947] text-[#E6EDF7]'
+                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
+                }`}
+              >
+                <Flame className="h-3 w-3 text-rose-400" />
+                <span>{lang === 'hi' ? 'आग' : 'Fires'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowClouds((p) => !p)}
                 aria-pressed={showClouds}
-                className={`inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium whitespace-nowrap shrink-0 ${
-                  showClouds
-                    ? 'border-[#38BDF8]/50 bg-[#182947] text-[#E6EDF7]'
-                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7] hover:bg-[#182947]'
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  showClouds ? 'border-[#38BDF8]/50 bg-[#182947]' : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
                 }`}
               >
-                <Cloud className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                <span>{showClouds ? (lang === 'hi' ? 'बादल' : 'Clouds') : (lang === 'hi' ? 'साफ' : 'Clear')}</span>
+                <Cloud className="h-3 w-3 text-[#38BDF8]" />
+                <span>{lang === 'hi' ? 'बादल' : 'Clouds'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowGrid((prev) => !prev)}
-                aria-pressed={showGrid}
-                className={`inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium whitespace-nowrap shrink-0 ${
-                  showGrid
-                    ? 'border-[#38BDF8]/50 bg-[#182947] text-[#E6EDF7]'
-                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7] hover:bg-[#182947]'
+                onClick={() => setUtcSunMode((p) => !p)}
+                aria-pressed={utcSunMode}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  utcSunMode ? 'border-[#38BDF8]/50 bg-[#182947]' : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
                 }`}
               >
-                <Grid className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                <span>{lang === 'hi' ? 'ग्रिड' : '15° Grid'}</span>
+                <Sun className="h-3 w-3 text-[#38BDF8]" />
+                <span>{utcSunMode ? (lang === 'hi' ? 'दिन/रात' : 'Day/Night') : (lang === 'hi' ? 'सूर्य' : 'Clear Orbit')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowGrid((p) => !p)}
+                aria-pressed={showGrid}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium ${
+                  showGrid ? 'border-[#38BDF8]/50 bg-[#182947]' : 'border-white/12 bg-[#070B12] text-[#9FB0C7]'
+                }`}
+              >
+                <Grid className="h-3 w-3 text-[#38BDF8]" />
               </button>
 
               <button
                 type="button"
                 onClick={() => zoomTriggerRef.current?.(0.76)}
-                aria-label={lang === 'hi' ? 'ज़ूम इन' : 'Zoom in globe'}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center justify-center rounded-md border border-white/12 bg-[#070B12] px-2 py-1 font-medium hover:bg-[#15243B] whitespace-nowrap shrink-0"
+                aria-label="Zoom in globe"
+                className="inline-flex min-h-[30px] items-center rounded-md border border-white/12 bg-[#070B12] px-2 py-1 hover:bg-[#15243B]"
               >
-                <ZoomIn className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <ZoomIn className="h-3 w-3 text-[#38BDF8]" />
               </button>
-
               <button
                 type="button"
                 onClick={() => zoomTriggerRef.current?.(1.3)}
-                aria-label={lang === 'hi' ? 'ज़ूम आउट' : 'Zoom out globe'}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center justify-center rounded-md border border-white/12 bg-[#070B12] px-2 py-1 font-medium hover:bg-[#15243B] whitespace-nowrap shrink-0"
+                aria-label="Zoom out globe"
+                className="inline-flex min-h-[30px] items-center rounded-md border border-white/12 bg-[#070B12] px-2 py-1 hover:bg-[#15243B]"
               >
-                <ZoomOut className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <ZoomOut className="h-3 w-3 text-[#38BDF8]" />
               </button>
-
-              <button
-                type="button"
-                onClick={() => setUtcSunMode((prev) => !prev)}
-                aria-pressed={utcSunMode}
-                className={`inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium whitespace-nowrap shrink-0 ${
-                  utcSunMode
-                    ? 'border-[#38BDF8]/50 bg-[#15243B] text-[#F1F5F9]'
-                    : 'border-white/12 bg-[#070B12] text-[#9FB0C7] hover:bg-[#15243B]'
-                }`}
-              >
-                <Sun className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                <span>
-                  {utcSunMode
-                    ? lang === 'hi'
-                      ? 'लाइव सूर्य'
-                      : 'Live UTC Sun'
-                    : lang === 'hi'
-                    ? 'स्पष्ट दिन'
-                    : 'Clear Orbit'}
-                </span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => focusLocationTriggerRef.current?.()}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border border-white/12 bg-[#070B12] px-2.5 py-1 font-medium hover:bg-[#15243B] whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-white/12 bg-[#070B12] px-2 py-1 hover:bg-[#15243B]"
               >
-                <Compass className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                <span>{lang === 'hi' ? 'पिन' : 'Pin'}</span>
+                <Compass className="h-3 w-3 text-[#38BDF8]" />
               </button>
-
               <button
                 type="button"
                 onClick={onDetectGps}
                 disabled={isLocating}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md bg-[#38BDF8] px-2.5 py-1 font-semibold text-[#070B12] hover:bg-[#7DD3FC] disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md bg-[#38BDF8] px-2 py-1 font-semibold text-[#070B12] hover:bg-[#7DD3FC]"
               >
-                <LocateFixed className="h-3.5 w-3.5 text-[#070B12]" aria-hidden="true" />
-                <span>{isLocating ? '...' : 'GPS'}</span>
+                <LocateFixed className="h-3 w-3 text-[#070B12]" />
+                <span>GPS</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => {
                   setAutoSpin(true);
                   flyToCoordsTriggerRef.current?.(20.0, 45.0, 3.25);
                 }}
-                className="inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-md border border-white/12 bg-[#070B12] px-2.5 py-1 font-medium hover:bg-[#15243B] whitespace-nowrap shrink-0"
+                aria-label="Reset globe view"
+                className="inline-flex min-h-[30px] items-center rounded-md border border-white/12 bg-[#070B12] px-2 py-1 hover:bg-[#15243B]"
               >
-                <RotateCcw className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
-                <span>{lang === 'hi' ? 'विश्व' : 'World'}</span>
+                <RotateCcw className="h-3 w-3 text-[#38BDF8]" />
               </button>
             </div>
           ) : null}
         </div>
       </div>
+
+      {/* Historical / Forecast Time Machine Slider */}
+      {timelinePoints.length > 6 ? (
+        <div className="rounded-xl border border-white/12 bg-[#0C1322] px-3.5 py-2.5 text-xs space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#E6EDF7]">
+              <Clock className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+              {lang === 'hi' ? 'प्रदूषण टाइम मशीन (-24h से +48h)' : 'Pollution Time Machine (-24h to +48h)'}
+            </span>
+            <div className="flex items-center gap-2 font-mono-tabular text-[11px]">
+              <span className="text-[#5DCAA5]">
+                {activeTimePoint
+                  ? `${activeTimePoint.timeIso.replace('T', ' ')} · AQI ${activeTimePoint.usAqi} · PM2.5 ${activeTimePoint.pm25}`
+                  : lang === 'hi'
+                  ? 'लाइव वर्तमान रीडिंग'
+                  : 'Live Current Observation'}
+              </span>
+              {timeSliderIndex !== null ? (
+                <button
+                  type="button"
+                  onClick={() => setTimeSliderIndex(null)}
+                  className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-[#38BDF8] hover:bg-[#182947]"
+                >
+                  {lang === 'hi' ? 'लाइव पर लौटें' : 'Reset Live'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={timelinePoints.length - 1}
+            value={timeSliderIndex ?? Math.min(timelinePoints.length - 1, currentIdxInTimeline)}
+            onChange={(e) => setTimeSliderIndex(Number(e.target.value))}
+            aria-label="Pollution time machine slider"
+            className="w-full cursor-pointer"
+          />
+        </div>
+      ) : null}
+
+      {/* City-to-City Globe Comparator Drawer */}
+      {compareOpen || compareCity ? (
+        <div className="rounded-xl border border-amber-400/35 bg-[#0C1322] p-3.5 text-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-amber-300 inline-flex items-center gap-1.5">
+              <GitCompare className="h-3.5 w-3.5" />
+              {lang === 'hi' ? 'शहर-दर-शहर तुलना (ग्लोब आर्क)' : 'City-to-City Globe Comparison'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setCompareCity(null);
+                setCompareOpen(false);
+                setCompareSearch('');
+              }}
+              aria-label="Close comparison"
+              className="rounded p-1 text-[#9FB0C7] hover:bg-white/10"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <input
+            type="text"
+            value={compareSearch}
+            onChange={(e) => setCompareSearch(e.target.value)}
+            placeholder={lang === 'hi' ? 'तुलना के लिए शहर खोजें (जैसे Tokyo, Mumbai)...' : 'Search city to compare (e.g. Tokyo, Mumbai, London)...'}
+            className="w-full rounded-lg border border-white/15 bg-[#101A2C] px-3 py-1.5 text-xs text-[#E6EDF7] focus:border-[#38BDF8] focus:outline-none"
+          />
+          {compareMatches.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {compareMatches.map((city) => (
+                <button
+                  key={city.id}
+                  type="button"
+                  onClick={() => {
+                    setCompareCity(city);
+                    setCompareSearch('');
+                  }}
+                  className="rounded-lg border border-white/15 bg-[#142138] px-2.5 py-1 text-[11px] text-[#E6EDF7] hover:border-amber-400"
+                >
+                  {city.name}, {city.state}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {compareCity && snapshot ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div className="rounded-lg border border-[#38BDF8]/35 bg-[#101A2C] p-2.5">
+                <p className="text-[11px] text-[#9FB0C7]">{selectedLocation.name}</p>
+                <p className="font-mono-tabular text-base font-bold text-[#38BDF8]">
+                  US AQI {snapshot.current.usAqi} · PM2.5 {snapshot.current.pm25} µg/m³
+                </p>
+              </div>
+              <div className="rounded-lg border border-amber-400/35 bg-[#101A2C] p-2.5">
+                <p className="text-[11px] text-[#9FB0C7]">{compareCity.name}</p>
+                <p className="font-mono-tabular text-base font-bold text-amber-300">
+                  {compareReading
+                    ? `US AQI ${compareReading.usAqi} · PM2.5 ${compareReading.pm25} µg/m³`
+                    : 'Fetching live AQI...'}
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Rich Selected City Intelligence Card (Globe Panel Contract) */}
+      {snapshot ? (
+        <div className="rounded-xl border border-white/12 bg-[#0C1322] p-3.5 text-xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-semibold text-[#E6EDF7]">
+                {selectedLocation.name}, {selectedLocation.state}
+              </span>
+              <span className="ml-2 rounded border border-white/15 bg-[#142138] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#38BDF8]">
+                {lang === 'hi' ? band.labelHi : band.labelEn}
+              </span>
+            </div>
+            <span className="font-mono-tabular text-[10px] text-[#9FB0C7]">
+              {snapshot.sourceName} · {snapshot.observationTimestampIso.replace('T', ' ')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tabular text-[11px]">
+            <div className="rounded-lg bg-[#101A2C] px-2.5 py-1.5 border border-white/10">
+              <span className="text-[#9FB0C7] block text-[10px]">PM2.5 / PM10</span>
+              <strong className="text-[#E6EDF7]">
+                {displayedPm25 ?? '--'} / {displayedPm10 ?? '--'} µg/m³
+              </strong>
+            </div>
+            <div className="rounded-lg bg-[#101A2C] px-2.5 py-1.5 border border-white/10">
+              <span className="text-[#9FB0C7] block text-[10px]">NO₂ / O₃ / SO₂</span>
+              <strong className="text-[#E6EDF7]">
+                {snapshot.current.no2 ?? '--'} / {snapshot.current.o3 ?? '--'} / {snapshot.current.so2 ?? '--'}
+              </strong>
+            </div>
+            <div className="rounded-lg bg-[#101A2C] px-2.5 py-1.5 border border-white/10">
+              <span className="text-[#9FB0C7] block text-[10px]">Temp / Humidity</span>
+              <strong className="text-[#E6EDF7]">
+                {snapshot.weather.temperatureC ?? '--'}°C · {snapshot.weather.humidityPct ?? '--'}%
+              </strong>
+            </div>
+            <div className="rounded-lg bg-[#101A2C] px-2.5 py-1.5 border border-white/10">
+              <span className="text-[#9FB0C7] block text-[10px]">Wind Vector</span>
+              <strong className="text-[#E6EDF7]">
+                {displayedWindSpeed ?? '--'} km/h {degreesToCompass(displayedWindDir)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 rounded-lg border border-[#38BDF8]/25 bg-[#101A2C] px-3 py-2">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#38BDF8] mt-0.5" aria-hidden="true" />
+            <p className="text-[11px] leading-relaxed text-[#E6EDF7]">
+              {aiLoading && !aiSummary ? 'Analyzing atmospheric snapshot...' : aiSummary}{' '}
+              <span className="text-[10px] text-[#9FB0C7]">
+                ({aiSummaryMode === 'ai' ? 'AI summary' : 'Rule summary'} ·{' '}
+                {snapshot.verification?.groundCheck.status === 'matched'
+                  ? `${snapshot.verification.groundCheck.outdoorSensorCount} ground sensor(s) checked`
+                  : 'CAMS model estimate'}
+                )
+              </span>
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

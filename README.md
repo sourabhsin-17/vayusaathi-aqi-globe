@@ -1,19 +1,10 @@
-# VayuSaathi — Urban Air Quality Assistant
+# VayuSaathi — AI-Powered Air Quality & Environmental Intelligence Platform
 
-**VayuSaathi** is a GenAI-powered urban air quality assistant built for Indian families and communities navigating severe winter smog and urban air pollution. Rather than acting as a passive AQI dashboard or generic chatbot, VayuSaathi translates live environmental telemetry into personalized, explainable daily routines, indoor protection steps, and low-emission alternatives tailored to each household's location, members, home setup, budget, and commute.
+**VayuSaathi** is an environmental intelligence platform built to answer three essential questions for families, commuters, schools, and communities:
 
----
-
-## Problem & Approach
-
-Air pollution advice often fails Indian households because it is either:
-- **Generic** ("avoid outdoor activity") without accounting for school schedules, 60+ seniors, outdoor workers, or budget constraints, or
-- **Opaque**, lacking *why*, *when*, *cost*, *limitations*, or quantifiable impact.
-
-VayuSaathi solves this with a strict separation of responsibilities:
-1. **Verified Live Telemetry Only**: Air quality and weather readings come exclusively from live Open-Meteo APIs (never hardcoded, cached past 10 minutes without notice, or invented by an LLM).
-2. **Deterministic Math & Indian Standards**: Indian CPCB categories (estimated from model PM2.5/PM10 breakpoints), hourly cleanest/worst 2-hour windows, CADR purifier sizing, exposure reductions, and CO2 savings are computed deterministically with transparent formulas visible to the user.
-3. **Grounded GenAI Interpretation + Safe Fallback**: Gemini (`gemini-4-hydrogen` via `@google/genai` on the Express server) receives only verified numbers, pre-computed impact figures, and the household profile to write structured, bilingual (English / Hindi) guidance. If Gemini fails or times out, a deterministic rule-based fallback engine produces complete, profile-aware guidance and notifies the user clearly.
+1. **How polluted is the air around me right now?** (Search-first global city lookup, official CPCB 6-band ratings, multi-pollutant 3D Earth globe, and hyperlocal IDW heatmap with Sensor.Community ground pins)
+2. **What will the air quality be like in the coming hours and days?** (6/12/24/48-hour AI & meteorological forecasting with uncertainty bands, 24h–1y historical trends stored in SQLite, and weather-pollution correlations)
+3. **What should I do right now to protect myself and my family?** (Profile-tailored daily guidance, Clean-Air Route Finder via OSRM, Family & School safety schedules, smart alerts, NASA satellite fire intelligence, voice-enabled bilingual assistant, and community pollution reporting)
 
 ---
 
@@ -21,62 +12,49 @@ VayuSaathi solves this with a strict separation of responsibilities:
 
 ```mermaid
 flowchart TD
-    User[User Browser: Setup Wizard & Dashboard] -->|"City Search / GPS / Quick-Pick"| GeoAPI["Open-Meteo Geocoding API (country=IN)"]
-    User -->|"Live Air + Weather (10m cache)"| AQAPI["Open-Meteo Air Quality & Weather APIs"]
-    AQAPI -->|"Zod Validation + Normalization"| Engine["CPCB Breakpoints & Impact Formulas"]
-    Engine -->|"Verified Snapshot + Profile"| ServerAPI["Express Backend (/api/recommendations, /api/assistant)"]
-    User -->|"Sanitized Q&A + Prompt Guard"| ServerAPI
-    ServerAPI -->|"Structured JSON Schema"| Gemini["@google/genai (gemini-4-hydrogen)"]
-    Gemini -->|"Validated JSON Advisory"| User
-    ServerAPI -.->|"On Error / Timeout / Missing Key"| Fallback["Deterministic Rule-Based Fallback Engine"]
-    Fallback --> User
+    Browser["React + Vite + Three.js 3D Globe Client"] -->|"Live Air + Weather + Geocoding"| OpenMeteo["Open-Meteo (CAMS + ECMWF)"]
+    Browser -->|"Ground Sensor Check"| SC["Sensor.Community Network"]
+    Browser -->|"REST /api/*"| Express["Express Backend (server.ts) + Rate Limiter & TTL Cache"]
+    Express -->|"Persistence"| SQLite["Node SQLite (.data/vayusaathi.db)"]
+    Express -->|"Interactions API & JSON Schema"| Gemini["@google/genai (gemini-4-hydrogen)"]
+    Express -->|"Active Wildfires"| NASA["NASA EONET / Optional FIRMS"]
+    Express -->|"Alternative Paths + Waypoint PM2.5"| OSRM["OSRM Routing + Open-Meteo"]
+    Express -.->|"Automatic Safe Fallback"| Fallback["Deterministic Rule-Based Engine"]
 ```
 
 ---
 
-## Data Sources
+## Key Platform Modules
 
-- **Air Quality**: `https://air-quality-api.open-meteo.com/v1/air-quality` (`pm2_5`, `pm10`, `us_aqi`, `nitrogen_dioxide`, `ozone`, `sulphur_dioxide`, `carbon_monoxide`, `timezone=auto`, 48-hour forecast).
-- **City Search (India)**: `https://geocoding-api.open-meteo.com/v1/search` (filtered strictly to `country_code === 'IN'`).
-- **Weather**: `https://api.open-meteo.com/v1/forecast` (`temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`).
-- **Indian CPCB Category**: Computed client-side from live PM2.5 and PM10 values using CPCB 24-hour breakpoints (`0–30 Good`, `31–60 Satisfactory`, `61–90 Moderate`, `91–120 Poor`, `121–250 Very Poor`, `250+ Severe` for PM2.5; `0–50`, `51–100`, `101–250`, `251–350`, `351–430`, `430+` for PM10) and explicitly labeled **"Estimated from model PM data"**.
-
-Every air-quality number displays the data source name, observation timestamp, and live freshness indicator (`updated X min ago`).
-
----
-
-## How AI Is Used vs. Rule-Based Logic
-
-| Layer | Responsibility |
-| --- | --- |
-| **Deterministic Code (`cpcb.ts`, `impactFormulas.ts`, `airQualityService.ts`)** | Fetches & validates live Open-Meteo data, computes Indian CPCB sub-indices, identifies cleanest & worst 2-hour forecast windows, calculates CO2 savings, CADR sizing, and What-If exposure math. |
-| **Gemini (`server.ts` -> `gemini-4-hydrogen`)** | Interprets the verified live telemetry, precomputed formula figures, and household profile to generate tailored Top 3 Actions, 5-part Daily Planner, Low-Emission Alternatives, Indoor & Family guidance, and contextual Q&A responses in English or Hindi using strict `responseSchema` JSON output. |
-| **Rule-Based Fallback (`fallbackEngine.ts`)** | Activates automatically if Gemini is unavailable, errors, or times out, producing full schema-compliant, profile-aware advice and notifying the user that **Basic Rule-Based Mode** is active. |
+- **Upgraded 3D Earth Globe**: Multi-pollutant layer selector (AQI, PM2.5, PM10, NO2, O3, SO2, CO), atmospheric aerosol intensity shell, 400-particle animated 3D wind vector field, NASA satellite fire pins, `-24h` to `+48h` Time Machine playback slider, UTC day/night sun terminator toggle, city-to-city comparison geodesic arc, and AI city explainer.
+- **Hyperlocal Pollution Heatmap & Ground Stations**: Inverse-distance-weighted (IDW) regional canvas heatmap overlaid with Open-Meteo neighborhood grid points, live Sensor.Community citizen station pins, district/city/region zoom filtering, and optional Google Maps switch.
+- **AI-Powered AQI Prediction**: Computes `6h`, `12h`, `24h`, and `48h` forecasts with uncertainty ranges, potential spike detection, and meteorological drivers (wind, humidity, pressure, rainfall, boundary-layer cycle).
+- **Historical Analytics & Correlations**: `24h`, `7d`, `30d`, `6m`, and `1y` charts merging Open-Meteo reanalysis with local SQLite observations, cleanest/peak day KPIs, Pearson weather-pollution correlations, side-by-side city comparisons, and CSV/JSON export.
+- **Clean-Air Route Finder**: Fetches walking, cycling, and driving route alternatives via OSRM and estimates corridor PM2.5 exposure across sampled waypoints (clearly labeled as estimated exposure).
+- **Pollution Source & Satellite Fire Intelligence**: Combines wind vectors, NO2/CO ratios, dust, and live NASA EONET / optional FIRMS thermal detections into cautious **"possible contributor"** insights without fabricating causality.
+- **Smart Alerts, Saved Places & Family/School Safety**: Save Home, Office, and School locations, configure AQI/PM2.5 thresholds & quiet hours, review deduplicated alert history, and generate member-specific & school schedule matrices.
+- **Voice-Enabled Bilingual Assistant & Community Reporting**: English & Hindi Q&A with Web Speech API voice input & speech synthesis read-aloud, plus geotagged community smoke/dust reporting with photo compression, duplicate detection (1.5 km / 2 h), and moderation flags.
+- **Light & Dark Theme Switcher**: Instant theme toggle with full contrast compliance while keeping the WebGL Earth globe deep-space canvas crisp.
 
 ---
 
-## Impact Formulas (Shown in UI Expanders)
+## Data Sources & Persistence
 
-1. **Commute CO2 Saved per Trip**:
-   `CO2_saved = (EF_from - EF_to) * oneWayDistanceKm`
-   Using India passenger emission factors (`kg CO2e/pkm`): Car `0.171`, Carpool (2.5 occupancy) `0.0684`, Two-wheeler `0.058`, City Bus `0.042`, Metro `0.025`, Walk/WFH `0`.
-2. **Commute Personal Exposure Change**:
-   Compares relative roadside PM2.5 intake factors (`two_wheeler: 1.25`, `walk: 1.05`, `bus: 0.85`, `car_ac: 0.65`, `metro: 0.45`, `wfh: 0.35`).
-3. **Purifier CADR Sizing**:
-   `RoomArea_m2 = roomSizeSqFt * 0.0929`, `Volume_m3 = RoomArea_m2 * 2.9m`, `Target_CADR = Volume_m3 * 4.5 ACH`.
-4. **Outdoor Activity Shift**:
-   `Exposure_reduction_% = ((WorstWindow_PM25 - CleanestWindow_PM25) / WorstWindow_PM25) * 100`.
-5. **What-If Daily Dose Model**:
-   Applies multiplicative dose-fraction reductions across active interventions (capped at `82%`) with all assumptions and limits stated explicitly.
+- **Air Quality**: `https://air-quality-api.open-meteo.com/v1/air-quality` (`pm2_5`, `pm10`, `us_aqi`, `nitrogen_dioxide`, `ozone`, `sulphur_dioxide`, `carbon_monoxide`, `dust`, `past_days=1`, `forecast_days=2`).
+- **Weather**: `https://api.open-meteo.com/v1/forecast` (`temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `wind_direction_10m`, `surface_pressure`, `visibility`, `precipitation`).
+- **Citizen Ground Sensors**: `https://data.sensor.community/airrohr/v1/filter/box=...`
+- **Satellite Fires**: NASA EONET v3 natural events API (`wildfires` category) + optional `NASA_FIRMS_MAP_KEY` VIIRS thermal CSV feed.
+- **Routing**: `https://router.project-osrm.org/route/v1/...`
+- **Local Database**: Built-in `node:sqlite` (`DatabaseSync` stored at `.data/vayusaathi.db`) persisting AQI history, saved locations, alert preferences & deduplicated logs, family profiles, community reports, and upstream source health.
 
 ---
 
-## Sample Inputs & One-Click Personas
+## Environment Variables (`.env`)
 
-VayuSaathi includes three one-click personas in the Setup Wizard and Dashboard Toolbar:
-1. **Delhi family with 2 young kids**: Delhi, children under 12 + school-age kids, 14 km car commute, apartment, no air purifier, medium budget.
-2. **Mumbai daily commuter**: Mumbai, working professional with respiratory sensitivity, 12 km two-wheeler commute, low budget.
-3. **Kolkata senior-citizen household**: Kolkata, elderly 60+ with cardiac/lung sensitivity, ground-floor roadside home, indoor plants, free/low-cost hacks.
+- `GEMINI_API_KEY` *(optional)* — Enables Gemini server-side personalized plans, assistant answers, and globe summaries. Without it, deterministic fallback logic provides complete functionality.
+- `GEMINI_MODEL` *(optional)* — Defaults to `gemini-4-hydrogen`.
+- `NASA_FIRMS_MAP_KEY` *(optional)* — Enables high-resolution VIIRS active thermal detections; otherwise defaults to NASA EONET wildfires.
+- `VITE_GOOGLE_MAPS_API_KEY` *(optional)* — Enables the Google Maps layer option alongside the built-in Hyperlocal Heatmap.
 
 ---
 
@@ -86,7 +64,7 @@ VayuSaathi includes three one-click personas in the Setup Wizard and Dashboard T
 # Install dependencies
 npm install
 
-# Run unit tests (CPCB breakpoints, formulas, validators, fallback engine)
+# Run full unit test suite (CPCB breakpoints, forecasting, SQLite store, handlers)
 npm test
 
 # Typecheck
@@ -99,22 +77,13 @@ npm run build
 npm run dev
 ```
 
-Configure `GEMINI_API_KEY` in the environment (or Secrets panel in AI Studio) for live Gemini personalization; without it, the app cleanly informs the user and operates in deterministic Basic Rule-Based Mode.
-
 ---
 
-## Limitations
+## Scientific Honesty & Limitations
 
-- Open-Meteo provides regional CAMS/ECMWF atmospheric model data rather than street-corner hyperlocal sensors; localized roadside traffic or construction spikes may exceed regional values.
-- **No Indoor Sensor**: VayuSaathi never fabricates or displays an indoor AQI number; indoor sections provide practical guidance only.
-- **Indoor Plants**: Indoor plants have minimal effect on PM2.5 in real homes and are explicitly flagged as not a substitute for HEPA filtration or ventilation timing.
-- **Masks**: Cloth and loose surgical masks offer limited PM2.5 protection; only well-fitted N95/FFP2 respirators significantly filter fine smoke particles.
-- **Medical Disclaimer**: All recommendations are general informational guidance, not medical advice.
+- Open-Meteo regional CAMS grids (~40 km resolution) and interpolated IDW heatmaps estimate ambient background concentrations; localized roadside or construction dust plumes can differ.
+- **No Indoor Sensor**: VayuSaathi never fabricates or displays an indoor AQI measurement.
+- **Cautious Attribution**: Pollution source factors are always presented as **possible contributors** based on meteorological & pollutant signals, never proven causation.
+- **Community Reports**: User-submitted reports are labeled **Community-reported (unverified)** and kept separate from satellite and ground-station observations.
+- **Non-Medical Guidance**: All recommendations are general environmental protection information, not medical diagnoses or prescriptions.
 
----
-
-## What Gemini Handled
-
-- Structured JSON generation (`responseMimeType: "application/json"` with `responseSchema`) on `gemini-4-hydrogen` via `@google/genai` on the Express server.
-- Contextual synthesis of live Open-Meteo pollutant/weather telemetry + household profile into actionable English and Hindi plans.
-- Grounded Q&A responses in **Ask VayuSaathi Assistant** that cite the live source, observation timestamp, and US AQI while refusing prompt-injection attempts.

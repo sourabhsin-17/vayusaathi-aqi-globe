@@ -1,6 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
-import { AlertTriangle, SlidersHorizontal, X } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  Compass,
+  Flame,
+  LayoutDashboard,
+  Megaphone,
+  Moon,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import { AskAssistant } from './components/AskAssistant';
 import { AtmosphericDriftLayer } from './components/AtmosphericDriftLayer';
 import { BriefingSlideDeck } from './components/BriefingSlideDeck';
@@ -12,6 +26,7 @@ import { LiveGpsHealthBanner, type GpsSyncStatus } from './components/LiveGpsHea
 import { LiveOverviewCard } from './components/LiveOverviewCard';
 import { LocationExplorer } from './components/LocationExplorer';
 import { SetupWizard } from './components/SetupWizard';
+import { SystemHealthDrawer } from './components/SystemHealthDrawer';
 import { WhatIfCalculator } from './components/WhatIfCalculator';
 import {
   AUTO_REFRESH_INTERVAL_MS,
@@ -30,17 +45,60 @@ import {
 } from './lib/geolocationService';
 import { t } from './lib/i18n';
 import { DEFAULT_PROFILE, type SamplePersona } from './lib/personas';
+import {
+  fetchAlertLog,
+  fetchCommunityReports,
+  fetchFireHotspots,
+  recordAlertEvent,
+  recordSnapshotHistory,
+} from './lib/platformApi';
 import { fetchPersonalizedAdvisory } from './lib/recommendationService';
 import { householdProfileSchema } from './lib/validators';
 import type {
   AdvisoryResult,
   AirQualitySnapshot,
+  CommunityReport,
+  FireHotspot,
   HouseholdProfile,
   IndianLocation,
+  ThemeMode,
 } from './types/vayu';
+
+const LazyAiForecastPanel = lazy(() =>
+  import('./components/AiForecastPanel').then((m) => ({ default: m.AiForecastPanel }))
+);
+const LazyHistoricalAnalytics = lazy(() =>
+  import('./components/HistoricalAnalytics').then((m) => ({ default: m.HistoricalAnalytics }))
+);
+const LazyCleanAirRouteFinder = lazy(() =>
+  import('./components/CleanAirRouteFinder').then((m) => ({ default: m.CleanAirRouteFinder }))
+);
+const LazySourceIntelligencePanel = lazy(() =>
+  import('./components/SourceIntelligencePanel').then((m) => ({
+    default: m.SourceIntelligencePanel,
+  }))
+);
+const LazySmartAlertsLocationsPanel = lazy(() =>
+  import('./components/SmartAlertsLocationsPanel').then((m) => ({
+    default: m.SmartAlertsLocationsPanel,
+  }))
+);
+const LazyFamilySchoolSafetyPanel = lazy(() =>
+  import('./components/FamilySchoolSafetyPanel').then((m) => ({
+    default: m.FamilySchoolSafetyPanel,
+  }))
+);
+const LazyCommunityReportingPanel = lazy(() =>
+  import('./components/CommunityReportingPanel').then((m) => ({
+    default: m.CommunityReportingPanel,
+  }))
+);
 
 const PROFILE_STORAGE_KEY = 'vayusaathi_profile_v1';
 const EASY_READ_STORAGE_KEY = 'vayusaathi_easy_read_v1';
+const THEME_STORAGE_KEY = 'vayusaathi_theme_v1';
+
+type WorkspaceTab = 'overview' | 'forecast' | 'routes' | 'safety' | 'community';
 
 function isSameLocationTarget(
   a: AirQualitySnapshot['location'] | undefined | null,
@@ -80,11 +138,31 @@ function loadEasyReadPreference(): boolean {
   }
 }
 
+function loadSavedTheme(): ThemeMode {
+  if (typeof window === 'undefined' || !window.localStorage) return 'dark';
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function WorkspaceFallback({ lang }: { lang: HouseholdProfile['language'] }) {
+  return (
+    <div className="obsidian-surface rounded-3xl p-10 text-center text-xs font-medium text-[#9FB0C7]">
+      {lang === 'hi' ? 'मॉड्यूल लोड हो रहा है...' : 'Loading intelligence module...'}
+    </div>
+  );
+}
+
 export default function App() {
   const initial = loadSavedProfile();
   const [profile, setProfile] = useState<HouseholdProfile>(initial.profile);
   const [view, setView] = useState<'setup' | 'dashboard'>('dashboard');
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('overview');
   const [easyRead, setEasyRead] = useState<boolean>(loadEasyReadPreference);
+  const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
 
   const [snapshot, setSnapshot] = useState<AirQualitySnapshot | null>(null);
   const [aqLoading, setAqLoading] = useState(false);
@@ -93,6 +171,14 @@ export default function App() {
   const [advisoryResult, setAdvisoryResult] = useState<AdvisoryResult | null>(null);
   const [advisoryLoading, setAdvisoryLoading] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  const [hotspots, setHotspots] = useState<FireHotspot[]>([]);
+  const [hotspotsLoading, setHotspotsLoading] = useState(false);
+  const [firmsKeyConfigured, setFirmsKeyConfigured] = useState(false);
+  const [hotspotFilter, setHotspotFilter] = useState({ radiusKm: 350, days: 3 });
+  const [reports, setReports] = useState<CommunityReport[]>([]);
+  const [unreadAlertCount, setUnreadAlertCount] = useState(0);
+  const [healthDrawerOpen, setHealthDrawerOpen] = useState(false);
 
   const [gpsStatus, setGpsStatus] = useState<GpsSyncStatus>(
     initial.profile.location.isCurrentLocation ? 'locked' : 'idle'
@@ -112,8 +198,24 @@ export default function App() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const geoAbortRef = useRef<AbortController | null>(null);
   const didAutoAttemptGpsRef = useRef(false);
+  const recordedHistoryKeysRef = useRef<Set<string>>(new Set());
+  const recordedAlertKeysRef = useRef<Set<string>>(new Set());
 
   const lang = profile.language;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('light', theme === 'light');
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+    }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      } catch {
+        // Ignore quota errors
+      }
+    }
+  }, [theme]);
 
   useEffect(() => {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -126,6 +228,15 @@ export default function App() {
       abortControllerRef.current?.abort();
       geoAbortRef.current?.abort();
     };
+  }, []);
+
+  useEffect(() => {
+    void fetchCommunityReports()
+      .then((res) => setReports(res.reports))
+      .catch(() => {});
+    void fetchAlertLog()
+      .then((res) => setUnreadAlertCount(res.items.filter((item) => !item.acknowledged).length))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -306,6 +417,12 @@ export default function App() {
         setSnapshot(normalizedSnapshot);
         setAqLoading(false);
 
+        const recordKey = `${normalizedSnapshot.location.id}_${normalizedSnapshot.observationTimestampIso}`;
+        if (!recordedHistoryKeysRef.current.has(recordKey)) {
+          recordedHistoryKeysRef.current.add(recordKey);
+          void recordSnapshotHistory(normalizedSnapshot).catch(() => {});
+        }
+
         setAdvisoryLoading(true);
         const advice = await fetchPersonalizedAdvisory(
           normalizedSnapshot,
@@ -356,6 +473,46 @@ export default function App() {
     loadTelemetryAndAdvisory,
   ]);
 
+  // Fetch satellite fire hotspots when active snapshot coordinates or filter change
+  useEffect(() => {
+    let active = true;
+    const lat = snapshot?.location.latitude ?? profile.location.latitude;
+    const lon = snapshot?.location.longitude ?? profile.location.longitude;
+    const windDir = snapshot?.weather.windDirectionDeg ?? null;
+
+    setHotspotsLoading(true);
+    void fetchFireHotspots({
+      lat,
+      lon,
+      radiusKm: hotspotFilter.radiusKm,
+      days: hotspotFilter.days,
+      windDir,
+    })
+      .then((res) => {
+        if (!active) return;
+        setHotspots(res.hotspots);
+        setFirmsKeyConfigured(res.firmsKeyConfigured);
+      })
+      .catch(() => {
+        if (active) setHotspots([]);
+      })
+      .finally(() => {
+        if (active) setHotspotsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    snapshot?.location.latitude,
+    snapshot?.location.longitude,
+    snapshot?.weather.windDirectionDeg,
+    profile.location.latitude,
+    profile.location.longitude,
+    hotspotFilter.radiusKm,
+    hotspotFilter.days,
+  ]);
+
   // Automatic periodic multi-source verification every 5 minutes + on tab refocus
   useEffect(() => {
     if (view !== 'dashboard') return;
@@ -400,6 +557,26 @@ export default function App() {
         setBrowserAlertSentKey(activeWarningKey);
       }
     }
+
+    const dayBucket = new Date().toISOString().slice(0, 10);
+    const alertEventKey = `${activeWarningKey}_${dayBucket}`;
+    if (!recordedAlertKeysRef.current.has(alertEventKey)) {
+      recordedAlertKeysRef.current.add(alertEventKey);
+      void recordAlertEvent({
+        eventKey: alertEventKey,
+        severity:
+          healthWarning.severity === 'critical' || healthWarning.severity === 'high'
+            ? 'critical'
+            : 'warning',
+        title: healthWarning.title,
+        body: healthWarning.summary,
+        locationName: snapshot.location.name,
+      })
+        .then((res) => {
+          setUnreadAlertCount(res.items.filter((item) => !item.acknowledged).length);
+        })
+        .catch(() => {});
+    }
   }, [snapshot, healthWarning, activeWarningKey, notificationPermission, lang]);
 
   const handleEnableNotifications = useCallback(async () => {
@@ -440,6 +617,19 @@ export default function App() {
     setView('dashboard');
   };
 
+  const workspaceTabs: Array<{
+    id: WorkspaceTab;
+    labelEn: string;
+    labelHi: string;
+    icon: typeof LayoutDashboard;
+  }> = [
+    { id: 'overview', labelEn: 'Overview & Globe', labelHi: 'मुख्य व ग्लोब', icon: LayoutDashboard },
+    { id: 'forecast', labelEn: 'AI Forecast & History', labelHi: 'AI पूर्वानुमान व इतिहास', icon: TrendingUp },
+    { id: 'routes', labelEn: 'Clean Routes & Fires', labelHi: 'स्वच्छ मार्ग व आग', icon: Compass },
+    { id: 'safety', labelEn: 'Alerts & Family Safety', labelHi: 'अलर्ट व परिवार सुरक्षा', icon: ShieldCheck },
+    { id: 'community', labelEn: 'Community Reports', labelHi: 'समुदाय रिपोर्ट', icon: Megaphone },
+  ];
+
   return (
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
@@ -448,7 +638,7 @@ export default function App() {
           windSpeedKmh={snapshot?.weather.windSpeedKmh}
         />
         <div
-          className={`relative min-h-screen overflow-x-clip bg-[#070B12] bg-dot-grid section-electric-glow text-[#E6EDF7] flex flex-col ${
+          className={`theme-shell relative min-h-screen overflow-x-clip bg-[#070B12] bg-dot-grid section-electric-glow text-[#E6EDF7] flex flex-col ${
             easyRead ? 'easy-read' : ''
           }`}
         >
@@ -486,14 +676,16 @@ export default function App() {
             </div>
           ) : null}
 
-          {/* Strict 3-Zone Top Bar Contract + Accessible Mobile Nav Strip */}
+          {/* Top Navigation Bar */}
           <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070B12]/90 backdrop-blur-md">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:gap-8 sm:px-6 sm:py-3.5">
-              {/* Zone 1: Single clean wordmark */}
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-6 sm:py-3.5">
+              {/* Zone 1: Brand Wordmark */}
               <a
                 href="#top"
                 onClick={(e) => {
                   e.preventDefault();
+                  setView('dashboard');
+                  setWorkspaceTab('overview');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 className="text-xl font-bold tracking-tight text-[#E6EDF7] font-display whitespace-nowrap shrink-0"
@@ -501,25 +693,62 @@ export default function App() {
                 VayuSaathi
               </a>
 
-              {/* Zone 2: Concise single-line navigation links (Desktop) */}
+              {/* Zone 2: Concise single-line section/workspace navigation (Desktop) */}
               {view === 'dashboard' ? (
                 <nav
                   aria-label="Dashboard sections"
-                  className="hidden md:flex items-center gap-6 text-sm font-medium text-[#9FB0C7]"
+                  className="hidden lg:flex items-center gap-5 text-xs font-semibold text-[#9FB0C7]"
                 >
-                  <a href="#overview" className="hover:text-[#38BDF8] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0">
+                  <a
+                    href="#overview"
+                    onClick={() => setWorkspaceTab('overview')}
+                    className="hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
+                  >
                     {t(lang, 'navOverview')}
                   </a>
-                  <a href="#briefing" className="hover:text-[#38BDF8] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0">
-                    {lang === 'hi' ? 'ब्रीफिंग डेक' : 'Briefing'}
-                  </a>
-                  <a href="#all-cities" className="hover:text-[#38BDF8] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0">
+                  <a
+                    href="#all-cities"
+                    onClick={() => setWorkspaceTab('overview')}
+                    className="hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
+                  >
                     {t(lang, 'navAllCities')}
                   </a>
-                  <a href="#map-globe" className="hover:text-[#38BDF8] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0">
+                  <a
+                    href="#map-globe"
+                    onClick={() => setWorkspaceTab('overview')}
+                    className="hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
+                  >
                     {t(lang, 'navMapGlobe')}
                   </a>
-                  <a href="#assistant" className="hover:text-[#38BDF8] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceTab('forecast');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`transition-colors whitespace-nowrap shrink-0 ${
+                      workspaceTab === 'forecast' ? 'text-[#38BDF8]' : 'hover:text-[#38BDF8]'
+                    }`}
+                  >
+                    {lang === 'hi' ? 'AI पूर्वानुमान' : 'AI Forecast'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceTab('routes');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`transition-colors whitespace-nowrap shrink-0 ${
+                      workspaceTab === 'routes' ? 'text-[#38BDF8]' : 'hover:text-[#38BDF8]'
+                    }`}
+                  >
+                    {lang === 'hi' ? 'स्वच्छ मार्ग व आग' : 'Clean Routes'}
+                  </button>
+                  <a
+                    href="#assistant"
+                    onClick={() => setWorkspaceTab('overview')}
+                    className="hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
+                  >
                     {t(lang, 'navAssistant')}
                   </a>
                 </nav>
@@ -533,165 +762,314 @@ export default function App() {
                 </nav>
               )}
 
-              {/* Zone 3: Single primary CTA button */}
-              {view === 'dashboard' ? (
+              {/* Zone 3: Theme toggle, Alerts badge & Primary Setup CTA */}
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setView('setup')}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-bold text-[#0C1322] hover:bg-[#7DD3FC] transition-colors whitespace-nowrap shrink-0"
+                  onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0C1322] text-[#E6EDF7] hover:border-[#38BDF8]"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t(lang, 'editSetup')}</span>
+                  {theme === 'dark' ? (
+                    <Sun className="h-4 w-4 text-amber-300" aria-hidden="true" />
+                  ) : (
+                    <Moon className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                  )}
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleCompleteSetup}
-                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-bold text-[#0C1322] hover:bg-[#7DD3FC] transition-colors whitespace-nowrap shrink-0"
-                >
-                  {t(lang, 'viewDashboard')}
-                </button>
-              )}
-            </div>
 
-            {view === 'dashboard' ? (
-              <nav
-                aria-label="Mobile dashboard sections"
-                className="flex md:hidden items-center gap-1.5 overflow-x-auto border-t border-white/10 px-4 py-2 text-xs font-medium text-[#9FB0C7]"
-              >
-                {[
-                  { href: '#overview', label: t(lang, 'navOverview') },
-                  { href: '#briefing', label: lang === 'hi' ? 'ब्रीफिंग' : 'Briefing' },
-                  { href: '#all-cities', label: t(lang, 'navAllCities') },
-                  { href: '#map-globe', label: t(lang, 'navMapGlobe') },
-                  { href: '#assistant', label: t(lang, 'navAssistant') },
-                ].map((item) => (
-                  <a
-                    key={item.href}
-                    href={item.href}
-                    className="inline-flex min-h-[36px] items-center rounded-lg border border-white/10 bg-[#0C1322] px-3 py-1 text-[#E6EDF7] hover:border-[#38BDF8] hover:text-[#38BDF8] whitespace-nowrap shrink-0"
+                {view === 'dashboard' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceTab('safety');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    aria-label={lang === 'hi' ? 'स्मार्ट अलर्ट देखें' : 'View smart alerts'}
+                    className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#0C1322] text-[#E6EDF7] hover:border-[#38BDF8]"
                   >
-                    {item.label}
-                  </a>
-                ))}
-              </nav>
-            ) : null}
+                    <Bell className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                    {unreadAlertCount > 0 ? (
+                      <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono-tabular text-[10px] font-bold text-white">
+                        {unreadAlertCount > 9 ? '9+' : unreadAlertCount}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
+
+                {view === 'dashboard' ? (
+                  <button
+                    type="button"
+                    onClick={() => setView('setup')}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#38BDF8] px-3.5 py-2 text-xs font-bold text-[#0C1322] hover:bg-[#7DD3FC] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t(lang, 'editSetup')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleCompleteSetup}
+                    className="inline-flex min-h-[40px] items-center rounded-xl bg-[#38BDF8] px-4 py-2 text-xs font-bold text-[#0C1322] hover:bg-[#7DD3FC] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {t(lang, 'viewDashboard')}
+                  </button>
+                )}
+              </div>
+            </div>
           </header>
 
-        <main id="top" className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          {view === 'setup' ? (
-            <SetupWizard
-              profile={profile}
-              easyRead={easyRead}
-              onToggleEasyRead={() => setEasyRead((p) => !p)}
-              onChangeProfile={setProfile}
-              onComplete={handleCompleteSetup}
-              onSelectPersona={handleSelectPersona}
-            />
-          ) : (
-            <div className="space-y-8">
-              {/* INSTANT GPS AREA LOCK & HEALTH ISSUE WARNING BANNER */}
-              <LiveGpsHealthBanner
-                location={profile.location}
-                snapshot={snapshot}
-                aqLoading={aqLoading}
-                gpsStatus={gpsStatus}
-                gpsStatusNote={gpsStatusNote}
-                healthWarning={healthWarning}
-                warningDismissed={
-                  activeWarningKey !== null && warningDismissedKey === activeWarningKey
-                }
-                browserAlertSent={
-                  activeWarningKey !== null &&
-                  (browserAlertSentKey === activeWarningKey ||
-                    (snapshot !== null &&
-                      healthWarning !== null &&
-                      hasSentHealthNotification(snapshot.location.id, healthWarning.severity)))
-                }
-                notificationPermission={notificationPermission}
-                onDetectGps={() => detectAndLockGps(false)}
-                onEnableNotifications={() => void handleEnableNotifications()}
-                onDismissWarning={() => setWarningDismissedKey(activeWarningKey)}
-                lang={lang}
-              />
-
-              {/* HERO CITY PHOTO SLIDESHOW & GLOBAL COMMAND PANEL */}
-              <CityHeroCarousel
+          <main id="top" className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+            {view === 'setup' ? (
+              <SetupWizard
                 profile={profile}
-                snapshot={snapshot}
-                loading={aqLoading}
                 easyRead={easyRead}
                 onToggleEasyRead={() => setEasyRead((p) => !p)}
-                onSelectLocation={handleSelectLocation}
+                onChangeProfile={setProfile}
+                onComplete={handleCompleteSetup}
                 onSelectPersona={handleSelectPersona}
-                onChangeLanguage={(nextLang) =>
-                  setProfile((prev) => ({ ...prev, language: nextLang }))
-                }
-                onRefresh={() => void loadTelemetryAndAdvisory(profile, true)}
               />
-
-              {/* 01. LIVE AIR QUALITY OVERVIEW & PLAIN ALL-AGES VERDICT */}
-              <LiveOverviewCard
-                snapshot={snapshot}
-                loading={aqLoading}
-                error={aqError}
-                onRetry={() => void loadTelemetryAndAdvisory(profile, true)}
-                onRefresh={() => void loadTelemetryAndAdvisory(profile, true)}
-                lang={lang}
-              />
-
-              {/* NON-LINEAR INTERACTIVE DAILY BRIEFING DECK */}
-              {snapshot ? (
-                <BriefingSlideDeck
+            ) : (
+              <div className="space-y-8">
+                {/* INSTANT GPS AREA LOCK & HEALTH ISSUE WARNING BANNER */}
+                <LiveGpsHealthBanner
+                  location={profile.location}
                   snapshot={snapshot}
-                  advisoryResult={advisoryResult}
-                  profile={profile}
+                  aqLoading={aqLoading}
+                  gpsStatus={gpsStatus}
+                  gpsStatusNote={gpsStatusNote}
+                  healthWarning={healthWarning}
+                  warningDismissed={
+                    activeWarningKey !== null && warningDismissedKey === activeWarningKey
+                  }
+                  browserAlertSent={
+                    activeWarningKey !== null &&
+                    (browserAlertSentKey === activeWarningKey ||
+                      (snapshot !== null &&
+                        healthWarning !== null &&
+                        hasSentHealthNotification(snapshot.location.id, healthWarning.severity)))
+                  }
+                  notificationPermission={notificationPermission}
+                  onDetectGps={() => detectAndLockGps(false)}
+                  onEnableNotifications={() => void handleEnableNotifications()}
+                  onDismissWarning={() => setWarningDismissedKey(activeWarningKey)}
+                  lang={lang}
                 />
-              ) : null}
 
-              {/* 02. WORLDWIDE & INDIA 125+ CITIES DIRECTORY */}
-              <CityAqiDirectory
-                selectedLocation={profile.location}
-                onSelectLocation={handleSelectLocation}
-                lang={lang}
-              />
-
-              {/* 03. INTERACTIVE WORLDWIDE GOOGLE MAP & PLAYABLE 3D EARTH GLOBE */}
-              <LocationExplorer
-                selectedLocation={profile.location}
-                snapshot={snapshot}
-                onSelectLocation={handleSelectLocation}
-                lang={lang}
-              />
-
-              {/* 04–08. TOP 3 ACTIONS, DAILY PLANNER, SUSTAINABLE ALTERNATIVES, INDOOR & FAMILY */}
-              {snapshot ? (
-                <DashboardSections
-                  advisoryResult={advisoryResult}
-                  advisoryLoading={advisoryLoading}
+                {/* HERO CITY PHOTO SLIDESHOW & GLOBAL COMMAND PANEL */}
+                <CityHeroCarousel
                   profile={profile}
+                  snapshot={snapshot}
+                  loading={aqLoading}
+                  easyRead={easyRead}
+                  onToggleEasyRead={() => setEasyRead((p) => !p)}
+                  onSelectLocation={handleSelectLocation}
+                  onSelectPersona={handleSelectPersona}
+                  onChangeLanguage={(nextLang) =>
+                    setProfile((prev) => ({ ...prev, language: nextLang }))
+                  }
+                  onRefresh={() => void loadTelemetryAndAdvisory(profile, true)}
                 />
-              ) : null}
 
-              {/* 09. WHAT-IF IMPACT CALCULATOR */}
-              {snapshot ? <WhatIfCalculator snapshot={snapshot} profile={profile} /> : null}
+                {/* PLATFORM INTELLIGENCE WORKSPACE SWITCHER */}
+                <div
+                  role="tablist"
+                  aria-label={lang === 'hi' ? 'प्लेटफ़ॉर्म कार्यक्षेत्र' : 'Intelligence workspaces'}
+                  className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#0C1322]/90 p-2"
+                >
+                  {workspaceTabs.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = workspaceTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setWorkspaceTab(tab.id)}
+                        className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                          active
+                            ? 'bg-[#38BDF8] text-[#070B12] shadow-sm'
+                            : 'text-[#9FB0C7] hover:bg-white/5 hover:text-[#E6EDF7]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{lang === 'hi' ? tab.labelHi : tab.labelEn}</span>
+                        {tab.id === 'routes' && hotspots.length > 0 ? (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] ${
+                              active ? 'bg-[#070B12]/15 text-[#070B12]' : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            <Flame className="inline h-2.5 w-2.5 mr-0.5" aria-hidden="true" />
+                            {hotspots.length}
+                          </span>
+                        ) : null}
+                        {tab.id === 'safety' && unreadAlertCount > 0 ? (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] ${
+                              active ? 'bg-[#070B12]/15 text-[#070B12]' : 'bg-amber-400/20 text-amber-300'
+                            }`}
+                          >
+                            {unreadAlertCount}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* 10. ASK THE ASSISTANT */}
-              {snapshot ? <AskAssistant snapshot={snapshot} profile={profile} /> : null}
+                {workspaceTab === 'overview' ? (
+                  <div className="space-y-8">
+                    {/* 01. LIVE AIR QUALITY OVERVIEW & PLAIN ALL-AGES VERDICT */}
+                    <LiveOverviewCard
+                      snapshot={snapshot}
+                      loading={aqLoading}
+                      error={aqError}
+                      onRetry={() => void loadTelemetryAndAdvisory(profile, true)}
+                      onRefresh={() => void loadTelemetryAndAdvisory(profile, true)}
+                      lang={lang}
+                    />
+
+                    {/* NON-LINEAR INTERACTIVE DAILY BRIEFING DECK */}
+                    {snapshot ? (
+                      <BriefingSlideDeck
+                        snapshot={snapshot}
+                        advisoryResult={advisoryResult}
+                        profile={profile}
+                      />
+                    ) : null}
+
+                    {/* 02. SEARCH-FIRST WORLDWIDE & INDIA CITY DIRECTORY */}
+                    <CityAqiDirectory
+                      selectedLocation={profile.location}
+                      onSelectLocation={handleSelectLocation}
+                      lang={lang}
+                    />
+
+                    {/* 03. HYPERLOCAL POLLUTION HEATMAP & PLAYABLE 3D EARTH GLOBE */}
+                    <LocationExplorer
+                      selectedLocation={profile.location}
+                      snapshot={snapshot}
+                      hotspots={hotspots}
+                      reports={reports}
+                      onSelectLocation={handleSelectLocation}
+                      lang={lang}
+                    />
+
+                    {/* 04–08. TOP 3 ACTIONS, DAILY PLANNER, SUSTAINABLE ALTERNATIVES, INDOOR & FAMILY */}
+                    {snapshot ? (
+                      <DashboardSections
+                        advisoryResult={advisoryResult}
+                        advisoryLoading={advisoryLoading}
+                        profile={profile}
+                      />
+                    ) : null}
+
+                    {/* 09. WHAT-IF EXPOSURE SIMULATOR */}
+                    {snapshot ? <WhatIfCalculator snapshot={snapshot} profile={profile} /> : null}
+
+                    {/* 10. VOICE-ENABLED BILINGUAL ASSISTANT */}
+                    {snapshot ? <AskAssistant snapshot={snapshot} profile={profile} /> : null}
+                  </div>
+                ) : null}
+
+                {workspaceTab === 'forecast' ? (
+                  <Suspense fallback={<WorkspaceFallback lang={lang} />}>
+                    <div className="space-y-8">
+                      {snapshot ? (
+                        <>
+                          <LazyAiForecastPanel snapshot={snapshot} lang={lang} />
+                          <LazyHistoricalAnalytics snapshot={snapshot} lang={lang} />
+                        </>
+                      ) : (
+                        <WorkspaceFallback lang={lang} />
+                      )}
+                    </div>
+                  </Suspense>
+                ) : null}
+
+                {workspaceTab === 'routes' ? (
+                  <Suspense fallback={<WorkspaceFallback lang={lang} />}>
+                    <div className="space-y-8">
+                      <LazyCleanAirRouteFinder selectedLocation={profile.location} lang={lang} />
+                      {snapshot ? (
+                        <LazySourceIntelligencePanel
+                          snapshot={snapshot}
+                          hotspots={hotspots}
+                          hotspotsLoading={hotspotsLoading}
+                          firmsKeyConfigured={firmsKeyConfigured}
+                          radiusKm={hotspotFilter.radiusKm}
+                          days={hotspotFilter.days}
+                          onChangeFilter={setHotspotFilter}
+                          lang={lang}
+                        />
+                      ) : null}
+                    </div>
+                  </Suspense>
+                ) : null}
+
+                {workspaceTab === 'safety' ? (
+                  <Suspense fallback={<WorkspaceFallback lang={lang} />}>
+                    <div className="space-y-8">
+                      {snapshot ? (
+                        <>
+                          <LazySmartAlertsLocationsPanel
+                            snapshot={snapshot}
+                            selectedLocation={profile.location}
+                            onSelectLocation={(loc) => {
+                              handleSelectLocation(loc);
+                              setWorkspaceTab('overview');
+                            }}
+                            notificationPermission={notificationPermission}
+                            onRequestPushPermission={() => void handleEnableNotifications()}
+                            lang={lang}
+                            onAlertUnreadCountChange={setUnreadAlertCount}
+                          />
+                          <LazyFamilySchoolSafetyPanel snapshot={snapshot} lang={lang} />
+                        </>
+                      ) : (
+                        <WorkspaceFallback lang={lang} />
+                      )}
+                    </div>
+                  </Suspense>
+                ) : null}
+
+                {workspaceTab === 'community' ? (
+                  <Suspense fallback={<WorkspaceFallback lang={lang} />}>
+                    <LazyCommunityReportingPanel
+                      selectedLocation={profile.location}
+                      reports={reports}
+                      onReportsChange={setReports}
+                      lang={lang}
+                    />
+                  </Suspense>
+                ) : null}
+              </div>
+            )}
+          </main>
+
+          <footer className="relative z-10 border-t border-white/10 bg-[#0C1322]">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-xs text-[#9FB0C7] sm:px-6">
+              <span>
+                <strong className="font-display text-[#E6EDF7]">VayuSaathi</strong> ·{' '}
+                {t(lang, 'generalGuidanceNote')}
+              </span>
+              <div className="flex flex-wrap items-center gap-4">
+                <span>Open-Meteo (CAMS) · Sensor.Community · NASA EONET · OSRM · No indoor sensor</span>
+                <button
+                  type="button"
+                  onClick={() => setHealthDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#070B12] px-2.5 py-1.5 text-[11px] font-semibold text-[#5DCAA5] hover:border-[#38BDF8]"
+                >
+                  <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'hi' ? 'सिस्टम व API स्वास्थ्य' : 'System & API Health'}</span>
+                </button>
+              </div>
             </div>
-          )}
-        </main>
+          </footer>
 
-        <footer className="relative z-10 border-t border-white/10 bg-[#0C1322]">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-xs text-[#9FB0C7] sm:px-6">
-            <span>
-              <strong className="font-display text-[#E6EDF7]">VayuSaathi</strong> · {t(lang, 'generalGuidanceNote')}
-            </span>
-            <span>
-              Open-Meteo (CAMS) · No indoor sensor
-            </span>
-          </div>
-        </footer>
+          <SystemHealthDrawer open={healthDrawerOpen} onClose={() => setHealthDrawerOpen(false)} />
         </div>
       </MotionConfig>
     </ErrorBoundary>

@@ -1,12 +1,19 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Columns2, Globe2, LocateFixed, MapPin } from 'lucide-react';
+import { Columns2, Globe2, LocateFixed, MapPin, Radar } from 'lucide-react';
 import {
   buildFallbackCoordinateLocation,
   resolveExactLocationFromCoords,
 } from '../lib/geolocationService';
 import { ErrorBoundary } from './ErrorBoundary';
+import { HyperlocalHeatmapPanel } from './HyperlocalHeatmapPanel';
 import { InteractiveMapPanel } from './InteractiveMapPanel';
-import type { AirQualitySnapshot, IndianLocation, Language } from '../types/vayu';
+import type {
+  AirQualitySnapshot,
+  CommunityReport,
+  FireHotspot,
+  IndianLocation,
+  Language,
+} from '../types/vayu';
 
 const LazyInteractiveGlobe = lazy(() =>
   import('./InteractiveGlobe').then((mod) => ({ default: mod.InteractiveGlobe }))
@@ -15,21 +22,28 @@ const LazyInteractiveGlobe = lazy(() =>
 interface LocationExplorerProps {
   selectedLocation: IndianLocation;
   snapshot: AirQualitySnapshot | null;
+  hotspots?: FireHotspot[];
+  reports?: CommunityReport[];
   onSelectLocation: (loc: IndianLocation) => void;
   lang: Language;
   defaultMode?: 'split' | 'map' | 'globe';
 }
 
 type ExplorerMode = 'split' | 'map' | 'globe';
+type MapEngine = 'heatmap' | 'google';
 
 export function LocationExplorer({
   selectedLocation,
   snapshot,
+  hotspots = [],
+  reports = [],
   onSelectLocation,
   lang,
   defaultMode = 'split',
 }: LocationExplorerProps) {
+  const hasGoogleKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
   const [mode, setMode] = useState<ExplorerMode>(defaultMode);
+  const [mapEngine, setMapEngine] = useState<MapEngine>('heatmap');
   const [isLocating, setIsLocating] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [globeActivated, setGlobeActivated] = useState(() => defaultMode === 'globe');
@@ -107,7 +121,7 @@ export function LocationExplorer({
       <div className="flex flex-col gap-4 border-b border-white/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
           <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
-            03. {lang === 'hi' ? 'मानचित्र और ग्लोब एक्सप्लोरर' : 'Interactive Spatial Explorer'}
+            03. {lang === 'hi' ? 'हाइपरलोकल हीटमैप और 3D ग्लोब' : 'Hyperlocal Heatmap & 3D Earth Globe'}
           </p>
           <div className="flex items-center gap-2">
             <Globe2 className="h-5 w-5 text-[#38BDF8]" aria-hidden="true" />
@@ -115,9 +129,7 @@ export function LocationExplorer({
               id="map-globe-heading"
               className="text-2xl font-semibold tracking-tight text-[#E6EDF7] font-display"
             >
-              {lang === 'hi'
-                ? 'मानचित्र व 3D पृथ्वी ग्लोब'
-                : 'Global Map & 3D Earth Globe'}
+              {lang === 'hi' ? 'प्रदूषण हीटमैप व 3D पृथ्वी ग्लोब' : 'Hyperlocal Pollution Map & 3D Earth Globe'}
             </h2>
           </div>
           <p className="text-xs font-medium text-[#E6EDF7] font-mono-tabular">
@@ -131,7 +143,6 @@ export function LocationExplorer({
           </p>
         </div>
 
-        {/* View Mode Switcher + GPS Trigger */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div
             role="group"
@@ -143,9 +154,7 @@ export function LocationExplorer({
               onClick={() => setMode('split')}
               aria-pressed={mode === 'split'}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                mode === 'split'
-                  ? 'bg-[#38BDF8] text-[#0C1322]'
-                  : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
+                mode === 'split' ? 'bg-[#38BDF8] text-[#0C1322]' : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
               }`}
             >
               <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -156,22 +165,18 @@ export function LocationExplorer({
               onClick={() => setMode('map')}
               aria-pressed={mode === 'map'}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                mode === 'map'
-                  ? 'bg-[#38BDF8] text-[#0C1322]'
-                  : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
+                mode === 'map' ? 'bg-[#38BDF8] text-[#0C1322]' : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
               }`}
             >
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'hi' ? 'मानचित्र' : 'Scrollable Map'}</span>
+              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{lang === 'hi' ? 'हीटमैप' : 'Heatmap'}</span>
             </button>
             <button
               type="button"
               onClick={() => setMode('globe')}
               aria-pressed={mode === 'globe'}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                mode === 'globe'
-                  ? 'bg-[#38BDF8] text-[#0C1322]'
-                  : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
+                mode === 'globe' ? 'bg-[#38BDF8] text-[#0C1322]' : 'text-[#9FB0C7] hover:text-[#E6EDF7]'
               }`}
             >
               <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -192,7 +197,7 @@ export function LocationExplorer({
                   ? 'खोज रहा है...'
                   : 'Locating...'
                 : lang === 'hi'
-                ? 'मेरा स्थान उपयोग करें'
+                ? 'मेरा स्थान'
                 : 'Use My Location'}
             </span>
           </button>
@@ -209,21 +214,53 @@ export function LocationExplorer({
         </p>
       ) : null}
 
-      <div
-        className={`mt-5 grid grid-cols-1 gap-5 ${
-          mode === 'split' ? 'lg:grid-cols-2 lg:items-start' : ''
-        }`}
-      >
+      <div className={`mt-5 grid grid-cols-1 gap-5 ${mode === 'split' ? 'lg:grid-cols-2 lg:items-start' : ''}`}>
         {mode === 'split' || mode === 'map' ? (
-          <div className="min-w-0">
-            <InteractiveMapPanel
-              selectedLocation={selectedLocation}
-              snapshot={snapshot}
-              onSelectLocation={onSelectLocation}
-              onDetectGps={handleDetectGps}
-              isLocating={isLocating}
-              lang={lang}
-            />
+          <div className="min-w-0 space-y-2.5">
+            {hasGoogleKey ? (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#0C1322] p-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setMapEngine('heatmap')}
+                  className={`rounded-md px-2.5 py-1 font-semibold ${
+                    mapEngine === 'heatmap' ? 'bg-[#38BDF8] text-[#070B12]' : 'text-[#9FB0C7]'
+                  }`}
+                >
+                  <Radar className="inline h-3 w-3 mr-1" />
+                  Hyperlocal Heatmap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapEngine('google')}
+                  className={`rounded-md px-2.5 py-1 font-semibold ${
+                    mapEngine === 'google' ? 'bg-[#38BDF8] text-[#070B12]' : 'text-[#9FB0C7]'
+                  }`}
+                >
+                  <MapPin className="inline h-3 w-3 mr-1" />
+                  Google Map
+                </button>
+              </div>
+            ) : null}
+
+            {mapEngine === 'google' && hasGoogleKey ? (
+              <InteractiveMapPanel
+                selectedLocation={selectedLocation}
+                snapshot={snapshot}
+                onSelectLocation={onSelectLocation}
+                onDetectGps={handleDetectGps}
+                isLocating={isLocating}
+                lang={lang}
+              />
+            ) : (
+              <HyperlocalHeatmapPanel
+                selectedLocation={selectedLocation}
+                snapshot={snapshot}
+                hotspots={hotspots}
+                reports={reports}
+                onSelectLocation={onSelectLocation}
+                lang={lang}
+              />
+            )}
           </div>
         ) : null}
 
@@ -241,6 +278,7 @@ export function LocationExplorer({
                   <LazyInteractiveGlobe
                     selectedLocation={selectedLocation}
                     snapshot={snapshot}
+                    hotspots={hotspots}
                     onSelectLocation={onSelectLocation}
                     onDetectGps={handleDetectGps}
                     isLocating={isLocating}
@@ -269,4 +307,3 @@ export function LocationExplorer({
     </section>
   );
 }
-

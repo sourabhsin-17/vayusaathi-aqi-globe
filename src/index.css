@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -18,12 +19,28 @@
     --ink-muted: #9fb0c7;
   }
 
+  html.light {
+    --surface-canvas: #f2f6fb;
+    --surface-graphite: #e8eff8;
+    --surface-card: #ffffff;
+    --surface-indigo: #f8fafc;
+    --surface-elevated: #eef4fc;
+    --border-hairline: rgba(15, 23, 42, 0.12);
+    --accent-cyan: #0284c7;
+    --accent-violet: #0d9488;
+    --accent-emerald: #059669;
+    --ink-primary: #0f172a;
+    --ink-muted: #475569;
+    color-scheme: light;
+  }
+
   html {
     scroll-behavior: smooth;
     font-family: var(--font-body);
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     color-scheme: dark;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, .font-display {
@@ -44,7 +61,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #38bdf8;
+    outline: 2px solid var(--accent-cyan);
     outline-offset: 2px;
   }
 }
@@ -55,10 +72,20 @@
   background-size: 24px 24px;
 }
 
+html.light .bg-dot-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1.25px, transparent 1.25px);
+}
+
 .section-electric-glow {
   background-image:
     radial-gradient(at 85% 10%, rgba(56, 189, 248, 0.11), transparent 44%),
     radial-gradient(at 10% 88%, rgba(45, 212, 191, 0.08), transparent 40%);
+}
+
+html.light .section-electric-glow {
+  background-image:
+    radial-gradient(at 85% 10%, rgba(2, 132, 199, 0.09), transparent 46%),
+    radial-gradient(at 10% 88%, rgba(13, 148, 136, 0.07), transparent 42%);
 }
 
 .obsidian-surface {
@@ -73,6 +100,93 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 16px 36px -16px rgba(0, 0, 0, 0.65);
+}
+
+html.light .obsidian-surface {
+  background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(248, 250, 252, 0.98) 100%
+    ),
+    #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 12px 30px -16px rgba(15, 23, 42, 0.14);
+}
+
+/* Crisp WCAG AA surface/ink adaptation when html.light is toggled on existing dark utility surfaces */
+html.light body {
+  background-color: #f2f6fb;
+  color: #0f172a;
+}
+
+html.light .theme-shell .bg-\[\#070B12\],
+html.light .theme-shell .bg-\[\#070B12\]\/90,
+html.light .theme-shell .bg-\[\#070B12\]\/80 {
+  background-color: rgba(242, 246, 251, 0.94) !important;
+}
+
+html.light .theme-shell .bg-\[\#0C1322\],
+html.light .theme-shell .bg-\[\#0C1322\]\/90,
+html.light .theme-shell .bg-\[\#0C1322\]\/95 {
+  background-color: #f8fafc !important;
+}
+
+html.light .theme-shell .bg-\[\#101A2C\],
+html.light .theme-shell .bg-\[\#0A111D\],
+html.light .theme-shell .bg-\[\#0E1729\] {
+  background-color: #ffffff !important;
+}
+
+html.light .theme-shell .bg-\[\#142138\],
+html.light .theme-shell .bg-\[\#182947\] {
+  background-color: #eef4fc !important;
+}
+
+html.light .theme-shell .text-\[\#E6EDF7\],
+html.light .theme-shell .text-white:not(.keep-light-ink):not(.hero-photo-stage *) {
+  color: #0f172a !important;
+}
+
+html.light .theme-shell .text-\[\#9FB0C7\] {
+  color: #475569 !important;
+}
+
+html.light .theme-shell .text-\[\#38BDF8\] {
+  color: #0284c7 !important;
+}
+
+html.light .theme-shell .border-white\/10,
+html.light .theme-shell .border-white\/12,
+html.light .theme-shell .border-white\/15,
+html.light .theme-shell .border-white\/20 {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+html.light .theme-shell .globe-canvas-stage {
+  background-color: #02040d !important;
+  color: #e6edf7 !important;
+}
+
+html.light .theme-shell .globe-canvas-stage .bg-\[\#0C1322\]\/90,
+html.light .theme-shell .globe-canvas-stage .bg-\[\#0C1322\]\/95,
+html.light .theme-shell .globe-canvas-stage .bg-\[\#0C1322\]\/85 {
+  background-color: rgba(12, 19, 34, 0.92) !important;
+  color: #e6edf7 !important;
+}
+
+html.light .theme-shell .globe-canvas-stage .text-\[\#E6EDF7\],
+html.light .theme-shell .globe-canvas-stage .text-white {
+  color: #e6edf7 !important;
+}
+
+html.light .theme-shell .globe-canvas-stage .text-\[\#9FB0C7\] {
+  color: #9fb0c7 !important;
+}
+
+html.light .theme-shell .hero-photo-stage {
+  color: #ffffff !important;
 }
 
 /* Smooth range slider accent in glacier sky */

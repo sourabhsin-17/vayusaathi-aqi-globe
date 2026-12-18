@@ -20,7 +20,7 @@ import type {
 export const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const CACHE_TTL_MS = AUTO_REFRESH_INTERVAL_MS;
 const MAX_OLDER_SNAPSHOT_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours max age for labeled fallback
-const CACHE_PREFIX = 'vayusaathi_aq_cache_v3_';
+const CACHE_PREFIX = 'vayusaathi_aq_cache_v4_';
 const DEFAULT_FETCH_TIMEOUT_MS = 10000;
 
 interface CacheEntry {
@@ -69,10 +69,6 @@ function readCachedSnapshot(lat: number, lon: number): AirQualitySnapshot | null
   return null;
 }
 
-/**
- * Returns a previously successful cached reading ONLY for matching coordinates.
- * Used strictly as an explicitly labeled older-reading fallback when live API calls fail.
- */
 export function getLastKnownSnapshot(location: IndianLocation): AirQualitySnapshot | null {
   const entry = readCacheEntry(location.latitude, location.longitude);
   if (!entry) return null;
@@ -112,7 +108,7 @@ export function clearAirQualityCache(): void {
       const keysToRemove: string[] = [];
       for (let i = 0; i < window.localStorage.length; i += 1) {
         const k = window.localStorage.key(i);
-        if (k && k.startsWith(CACHE_PREFIX)) {
+        if (k && k.startsWith('vayusaathi_aq_cache_')) {
           keysToRemove.push(k);
         }
       }
@@ -333,6 +329,7 @@ export async function fetchSensorCommunityCrossCheck(
     medianPm10: null,
     latestReadingIso: null,
     status: 'unavailable',
+    stations: [],
   };
 
   if (typeof fetch === 'undefined') {
@@ -352,31 +349,45 @@ export async function fetchSensorCommunityCrossCheck(
 
     const pm25Samples: number[] = [];
     const pm10Samples: number[] = [];
-    const uniqueStationIds = new Set<number>();
+    const stationMap = new Map<
+      number,
+      { id: number; latitude: number; longitude: number; pm25: number | null; pm10: number | null; timestampIso: string | null }
+    >();
     let latestIso: string | null = null;
 
     for (const row of parsed.data) {
-      // Strictly exclude indoor sensors so indoor readings never skew outdoor verification
       const indoorVal = row.location?.indoor;
       if (indoorVal === 1 || indoorVal === '1') continue;
 
       const values = row.sensordatavalues ?? [];
-      let rowHasPm = false;
+      let stationPm25: number | null = null;
+      let stationPm10: number | null = null;
+
       for (const sv of values) {
         const num = typeof sv.value === 'number' ? sv.value : Number(sv.value);
         if (!Number.isFinite(num) || num < 0) continue;
         if (sv.value_type === 'P2' && num <= 1000) {
           pm25Samples.push(num);
-          rowHasPm = true;
+          stationPm25 = Number(num.toFixed(1));
         } else if (sv.value_type === 'P1' && num <= 1500) {
           pm10Samples.push(num);
-          rowHasPm = true;
+          stationPm10 = Number(num.toFixed(1));
         }
       }
 
-      if (rowHasPm) {
-        if (typeof row.location?.id === 'number') {
-          uniqueStationIds.add(row.location.id);
+      if (stationPm25 !== null || stationPm10 !== null) {
+        const stId = typeof row.location?.id === 'number' ? row.location.id : stationMap.size + 1;
+        const stLat = Number(row.location?.latitude ?? lat);
+        const stLon = Number(row.location?.longitude ?? lon);
+        if (Number.isFinite(stLat) && Number.isFinite(stLon) && !stationMap.has(stId)) {
+          stationMap.set(stId, {
+            id: stId,
+            latitude: stLat,
+            longitude: stLon,
+            pm25: stationPm25,
+            pm10: stationPm10,
+            timestampIso: row.timestamp ?? null,
+          });
         }
         if (row.timestamp && (!latestIso || row.timestamp > latestIso)) {
           latestIso = row.timestamp;
@@ -394,12 +405,13 @@ export async function fetchSensorCommunityCrossCheck(
     return {
       providerName: 'Sensor.Community Network',
       radiusKm,
-      stationCount: uniqueStationIds.size || Math.max(pm25Samples.length, pm10Samples.length),
+      stationCount: stationMap.size || Math.max(pm25Samples.length, pm10Samples.length),
       outdoorSensorCount: Math.max(pm25Samples.length, pm10Samples.length),
       medianPm25: computeMedian(pm25Samples),
       medianPm10: computeMedian(pm10Samples),
       latestReadingIso: latestIso,
       status: 'matched',
+      stations: Array.from(stationMap.values()).slice(0, 40),
     };
   } catch {
     return baseUnavailable;
@@ -485,6 +497,7 @@ export async function fetchLiveAirAndWeather(
     'pm2_5,pm10,us_aqi,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide'
   );
   aqUrl.searchParams.set('timezone', 'auto');
+  aqUrl.searchParams.set('past_days', '1');
   aqUrl.searchParams.set('forecast_days', '2');
 
   const weatherUrl = new URL('https://api.open-meteo.com/v1/forecast');
@@ -493,10 +506,14 @@ export async function fetchLiveAirAndWeather(
   weatherUrl.searchParams.set('cell_selection', 'nearest');
   weatherUrl.searchParams.set(
     'current',
-    'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,weather_code'
+    'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,visibility,precipitation,weather_code'
   );
-  weatherUrl.searchParams.set('hourly', 'temperature_2m,relative_humidity_2m,wind_speed_10m');
+  weatherUrl.searchParams.set(
+    'hourly',
+    'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,surface_pressure,visibility,precipitation'
+  );
   weatherUrl.searchParams.set('timezone', 'auto');
+  weatherUrl.searchParams.set('past_days', '1');
   weatherUrl.searchParams.set('forecast_days', '2');
 
   const [aqJson, weatherJson, groundCheck] = await Promise.all([
@@ -526,7 +543,6 @@ export async function fetchLiveAirAndWeather(
   const aq = aqParsed.data;
   const wx = weatherParsed.data;
 
-  // Never fabricate PM2.5 or AQI as 0 when live measurements are absent
   if (aq.current.pm2_5 === null) {
     throw new Error(LIVE_UNAVAILABLE_MESSAGE);
   }
@@ -543,30 +559,47 @@ export async function fetchLiveAirAndWeather(
   const foundIdx = aq.hourly.time.findIndex((t) => t.slice(0, 13) >= currentHourPrefix);
   const startIdx = foundIdx >= 0 ? foundIdx : 0;
 
-  const weatherByTime = new Map<string, { temp: number | null; hum: number | null; wind: number | null }>();
+  const weatherByTime = new Map<
+    string,
+    {
+      temp: number | null;
+      hum: number | null;
+      wind: number | null;
+      windDir: number | null;
+      pressure: number | null;
+      visibility: number | null;
+      rain: number | null;
+    }
+  >();
+
   wx.hourly.time.forEach((timeIso, idx) => {
     const tVal = wx.hourly.temperature_2m[idx];
     const hVal = wx.hourly.relative_humidity_2m[idx];
     const wVal = wx.hourly.wind_speed_10m[idx];
+    const wdVal = wx.hourly.wind_direction_10m?.[idx];
+    const pVal = wx.hourly.surface_pressure?.[idx];
+    const vVal = wx.hourly.visibility?.[idx];
+    const rVal = wx.hourly.precipitation?.[idx];
     weatherByTime.set(timeIso, {
       temp: tVal !== null && tVal !== undefined && tVal >= -90 && tVal <= 65 ? tVal : null,
       hum: hVal !== null && hVal !== undefined && hVal >= 0 && hVal <= 100 ? hVal : null,
       wind: wVal !== null && wVal !== undefined && wVal >= 0 && wVal <= 500 ? wVal : null,
+      windDir: wdVal !== null && wdVal !== undefined && wdVal >= 0 && wdVal <= 360 ? Math.round(wdVal) : null,
+      pressure: pVal !== null && pVal !== undefined && pVal >= 400 && pVal <= 1150 ? Number(pVal.toFixed(1)) : null,
+      visibility: vVal !== null && vVal !== undefined && vVal >= 0 ? Math.round(vVal) : null,
+      rain: rVal !== null && rVal !== undefined && rVal >= 0 ? Number(rVal.toFixed(2)) : null,
     });
   });
 
-  const hourly48: HourlyForecastPoint[] = [];
-  const rawSlice = aq.hourly.time.slice(startIdx, startIdx + 48);
-  for (let offset = 0; offset < rawSlice.length; offset += 1) {
-    const idx = startIdx + offset;
-    const timeIso = rawSlice[offset];
+  const buildHourlyPoint = (idx: number): HourlyForecastPoint | null => {
+    const timeIso = aq.hourly.time[idx];
+    if (!timeIso) return null;
     const hrPm25 = sanitizeNullableNonNegative(aq.hourly.pm2_5[idx], 2000, 1);
-    if (hrPm25 === null) continue; // Skip missing/corrupt forecast hours rather than inventing values
-
+    if (hrPm25 === null) return null;
     const hrUsAqi = sanitizeNullableNonNegative(aq.hourly.us_aqi[idx], 1000, 0);
     const w = weatherByTime.get(timeIso);
 
-    hourly48.push({
+    return {
       timeIso,
       hourLabel: formatHourLabel(timeIso),
       pm25: hrPm25,
@@ -579,7 +612,25 @@ export async function fetchLiveAirAndWeather(
       temperatureC: w?.temp ?? null,
       humidityPct: w?.hum ?? null,
       windSpeedKmh: w?.wind ?? null,
-    });
+      windDirectionDeg: w?.windDir ?? null,
+      surfacePressureHpa: w?.pressure ?? null,
+      visibilityMeters: w?.visibility ?? null,
+      precipitationMm: w?.rain ?? null,
+    };
+  };
+
+  const past24: HourlyForecastPoint[] = [];
+  const pastStart = Math.max(0, startIdx - 24);
+  for (let idx = pastStart; idx < startIdx; idx += 1) {
+    const pt = buildHourlyPoint(idx);
+    if (pt) past24.push(pt);
+  }
+
+  const hourly48: HourlyForecastPoint[] = [];
+  const forecastEnd = Math.min(aq.hourly.time.length, startIdx + 48);
+  for (let idx = startIdx; idx < forecastEnd; idx += 1) {
+    const pt = buildHourlyPoint(idx);
+    if (pt) hourly48.push(pt);
   }
 
   if (hourly48.length === 0) {
@@ -637,10 +688,22 @@ export async function fetchLiveAirAndWeather(
           : hourly48[0]?.windSpeedKmh !== null && hourly48[0]?.windSpeedKmh !== undefined
           ? Number(hourly48[0].windSpeedKmh.toFixed(1))
           : null,
+      windDirectionDeg:
+        wx.current.wind_direction_10m !== undefined && wx.current.wind_direction_10m !== null
+          ? Math.round(wx.current.wind_direction_10m)
+          : hourly48[0]?.windDirectionDeg ?? null,
       windGustsKmh:
         wx.current.wind_gusts_10m !== undefined && wx.current.wind_gusts_10m !== null
           ? Number(wx.current.wind_gusts_10m.toFixed(1))
           : null,
+      surfacePressureHpa:
+        wx.current.surface_pressure !== undefined && wx.current.surface_pressure !== null
+          ? Number(wx.current.surface_pressure.toFixed(1))
+          : hourly48[0]?.surfacePressureHpa ?? null,
+      visibilityMeters:
+        wx.current.visibility !== undefined && wx.current.visibility !== null
+          ? Math.round(wx.current.visibility)
+          : hourly48[0]?.visibilityMeters ?? null,
       precipitationMm:
         wx.current.precipitation !== undefined && wx.current.precipitation !== null
           ? Number(wx.current.precipitation.toFixed(1))
@@ -653,6 +716,7 @@ export async function fetchLiveAirAndWeather(
     dominantPollutant: getDominantPollutantName(currentReadings),
     hourly24,
     hourly48,
+    past24,
     cleanestWindow: findRollingWindow(hourly24, 'cleanest'),
     worstWindow: findRollingWindow(hourly24, 'worst'),
     verification,
@@ -692,6 +756,10 @@ export interface LiveCityAqiEntry {
   usAqi: number;
   pm25: number;
   pm10: number | null;
+  no2: number | null;
+  o3: number | null;
+  so2: number | null;
+  co: number | null;
   cpcb: CpcbEvaluation;
   observationTimestampIso: string;
   fetchedAtIso: string;
@@ -735,7 +803,10 @@ export async function fetchBatchCitiesLiveAqi(
       'longitude',
       chunk.map((c) => c.longitude.toFixed(4)).join(',')
     );
-    url.searchParams.set('current', 'us_aqi,pm2_5,pm10');
+    url.searchParams.set(
+      'current',
+      'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide'
+    );
     url.searchParams.set('timezone', 'auto');
 
     const raw = await fetchJsonWithTimeout(url.toString(), {
@@ -755,6 +826,10 @@ export async function fetchBatchCitiesLiveAqi(
               us_aqi?: number | null;
               pm2_5?: number | null;
               pm10?: number | null;
+              nitrogen_dioxide?: number | null;
+              ozone?: number | null;
+              sulphur_dioxide?: number | null;
+              carbon_monoxide?: number | null;
             };
           }
         | undefined;
@@ -764,6 +839,10 @@ export async function fetchBatchCitiesLiveAqi(
       if (pm25 === null) return;
 
       const pm10 = sanitizeNullableNonNegative(item.current.pm10, 3000, 1);
+      const no2 = sanitizeNullableNonNegative(item.current.nitrogen_dioxide, 5000, 1);
+      const o3 = sanitizeNullableNonNegative(item.current.ozone, 2000, 1);
+      const so2 = sanitizeNullableNonNegative(item.current.sulphur_dioxide, 5000, 1);
+      const co = sanitizeNullableNonNegative(item.current.carbon_monoxide, 100000, 0);
       const rawUsAqi = sanitizeNullableNonNegative(item.current.us_aqi, 1000, 0);
       const usAqi = rawUsAqi !== null ? rawUsAqi : computeUsAqiFromPm25(pm25);
 
@@ -772,6 +851,10 @@ export async function fetchBatchCitiesLiveAqi(
         usAqi,
         pm25,
         pm10,
+        no2,
+        o3,
+        so2,
+        co,
         cpcb: estimateCpcbFromPm(pm25, pm10),
         observationTimestampIso: item.current.time ?? fetchedAtIso,
         fetchedAtIso,
